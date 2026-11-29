@@ -15,7 +15,7 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertIn(b"Every story", body)
         self.assertIn(b"Enter the studio", body)
-        self.assertIn(b"Generation engine in development", body)
+        self.assertIn(b"Local procedural draft", body)
     def test_css(self):
         code, body, kind, _ = self.route("/style.css")
         self.assertEqual(code, 200)
@@ -29,7 +29,8 @@ class TestPreview(unittest.TestCase):
     def test_health(self):
         code, body, kind, _ = self.route("/api/health")
         self.assertEqual(code, 200)
-        self.assertFalse(json.loads(body)["generation_enabled"])
+        self.assertTrue(json.loads(body)["generation_enabled"])
+        self.assertFalse(json.loads(body)["neural_generation_verified"])
     def test_unknown(self):
         self.assertEqual(self.route("/README.md")[0], 404)
     def test_head(self):
@@ -41,6 +42,16 @@ class TestPreview(unittest.TestCase):
     def test_reference(self):
         page=(ROOT/"index.html").read_text()
         self.assertIn("stays on this device", page)
-        self.assertIn("Saving a brief does not generate a video", page)
+        self.assertIn("style matching and narration are not yet connected", page)
+    def test_engine(self):
+        code, body, kind, _ = self.route("/engine.js")
+        self.assertEqual(code, 200)
+        self.assertIn(b"compileScenes", body)
+        self.assertIn(b"MediaRecorder", body)
+        self.assertIn(b"createMediaStreamDestination", body)
+    def test_generation_controls(self):
+        page = (ROOT/"index.html").read_text()
+        for term in ('id="generate"', 'id="cancel"', 'id="result-video"', 'id="download-video"'):
+            self.assertIn(term, page)
 if __name__ == "__main__":
     unittest.main()
