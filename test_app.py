@@ -1,12 +1,14 @@
 import json
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
+import auth, os
 from app import Handler, ROOT
 
 class TestPreview(unittest.TestCase):
     def route(self, path, head=False):
         h = object.__new__(Handler)
         h.path = path
+        h.headers = {}
         h.respond = Mock()
         h.serve(head)
         return h.respond.call_args.args
@@ -14,8 +16,8 @@ class TestPreview(unittest.TestCase):
         code, body, kind, _ = self.route("/")
         self.assertEqual(code, 200)
         self.assertIn(b"Every story", body)
-        self.assertIn(b"Enter the studio", body)
-        self.assertIn(b"Local procedural draft", body)
+        self.assertIn(b"Continue with Google", body)
+        self.assertNotIn(b'id="brief"', body)
     def test_css(self):
         code, body, kind, _ = self.route("/style.css")
         self.assertEqual(code, 200)
@@ -37,7 +39,7 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(self.route("/", True)[3])
     def test_policy(self):
         page = (ROOT/"index.html").read_text()
-        for term in ("10 <small>videos","35 <small>videos","Every 48 hours","5 free quality rejections","at least 10 followers","Hindi","English","Kannada"):
+        for term in ("5 <small>videos","30 <small>videos","Every 24 hours","Every 48 hours","5 free quality rejections","at least 10 followers","Hindi","English","Kannada"):
             self.assertIn(term, page)
     def test_reference(self):
         page=(ROOT/"index.html").read_text()
@@ -64,5 +66,41 @@ class TestPreview(unittest.TestCase):
         value=json.loads(self.route("/api/health")[1])
         self.assertTrue(value["director_experimental"])
         self.assertFalse(value["director_inference_verified"])
+    def test_policy_api(self):
+        data=json.loads(self.route("/api/policy")[1])
+        self.assertEqual(data["normal"],{"videos":5,"hours":24})
+        self.assertEqual(data["creator"]["videos"],30)
+        self.assertFalse(data["enforced"])
+    def test_studio_gate(self):
+        self.assertEqual(self.route("/studio")[0],303)
+        with patch("auth.session",return_value={"sub":"test"}):
+            self.assertIn(b'id="brief"',self.route("/studio")[1])
+    def test_missing_auth_config(self):
+        with patch.dict(os.environ,{},clear=True):
+            code,body,*_=self.route("/signin")
+            self.assertEqual(code,503)
+            self.assertIn(b"not configured",body)
+    def test_signed_session(self):
+        env={"GOOGLE_CLIENT_ID":"test","GOOGLE_CLIENT_SECRET":"test","SESSION_SECRET":"a"*48}
+        with patch.dict(os.environ,env,clear=True):
+            token=auth.sign({"sub":"123"},"session",60)
+            self.assertEqual(auth.verify(token,"session")["sub"],"123")
+            self.assertIsNone(auth.verify(token+"x","session"))
+            self.assertIsNone(auth.verify(token,"oauth"))
+            self.assertIsNone(auth.verify(auth.sign({"sub":"123"},"session",-1),"session"))
+    def test_oauth_state_rejects_before_network(self):
+        env={"GOOGLE_CLIENT_ID":"test","GOOGLE_CLIENT_SECRET":"test","SESSION_SECRET":"a"*48}
+        with patch.dict(os.environ,env,clear=True),patch("auth.fetch_json") as fetch:
+            flow=auth.sign({"state":"good","verifier":"test"},"oauth",60)
+            with self.assertRaises(ValueError): auth.finish("code","bad",flow)
+            fetch.assert_not_called()
+    def test_oauth_exchange_mock(self):
+        env={"GOOGLE_CLIENT_ID":"test","GOOGLE_CLIENT_SECRET":"test","SESSION_SECRET":"a"*48}
+        with patch.dict(os.environ,env,clear=True),patch("auth.fetch_json",side_effect=[{"access_token":"mock"},{"sub":"123","email_verified":True}]):
+            flow=auth.sign({"state":"good","verifier":"test"},"oauth",60)
+            result=auth.finish("code","good",flow)
+            self.assertIn("HttpOnly",result)
+            self.assertIn("Secure",result)
+            self.assertIn("SameSite=Lax",result)
 if __name__ == "__main__":
     unittest.main()
