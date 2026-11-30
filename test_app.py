@@ -53,5 +53,16 @@ class TestPreview(unittest.TestCase):
         page = (ROOT/"index.html").read_text()
         for term in ('id="generate"', 'id="cancel"', 'id="result-video"', 'id="download-video"'):
             self.assertIn(term, page)
+    def test_director_routes(self):
+        for path, term in (("/director-core.js", b"parseDirector"), ("/director-ui.js", b"director-consent"), ("/director-worker.js", b"Qwen2.5-0.5B-Instruct")):
+            self.assertIn(term, self.route(path)[1])
+    def test_director_disclosure(self):
+        page = (ROOT/"index.html").read_text()
+        self.assertIn("does not generate video, voice", page)
+        self.assertIn("approximately 786 MB", page)
+    def test_health_neural_status(self):
+        value=json.loads(self.route("/api/health")[1])
+        self.assertTrue(value["director_experimental"])
+        self.assertFalse(value["director_inference_verified"])
 if __name__ == "__main__":
     unittest.main()
