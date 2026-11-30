@@ -6,7 +6,7 @@ from urllib.parse import parse_qs
 import auth
 
 ROOT = Path(__file__).resolve().parent
-ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
+ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def respond(self, code, body, content_type, head=False, extra=()):
         self.send_response(code)
@@ -31,17 +31,15 @@ class Handler(BaseHTTPRequestHandler):
     def redirect(self, destination, head=False, cookies=()):
         return self.respond(303,b"", "text/plain", head, [("Location",destination), *[("Set-Cookie",v) for v in cookies]])
     def login_notice(self, head=False, error=False):
-        if not auth.configured():
-            message="Google sign-in is not configured yet. The studio is temporarily locked while account setup is completed."
-            action=""
-        elif error:
-            message="Google sign-in could not be completed. Please try again."
-            action='<a class="primary" href="/auth/google">Try Google sign-in again</a>'
+        ready=auth.configured()
+        if not ready:
+            message="Google sign-in is not configured yet. Please check back after account setup."
+            action='<button class="google-button" disabled>Continue with Google</button>'
         else:
-            message="Sign in with your Google account to enter your creative workspace."
-            action='<a class="primary" href="/auth/google">Continue with Google</a>'
-        body=('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Loisel — Sign in</title><link rel="stylesheet" href="/style.css"><main class="auth-shell"><p class="eyebrow">LOISEL AI STUDIO</p><h1>Enter your studio.</h1><p>'+message+'</p>'+action+'<p><a href="/">Return to landing page</a></p></main></html>').encode()
-        return self.respond(503 if not auth.configured() else 200,body,"text/html; charset=utf-8",head)
+            message="Google sign-in could not be completed. Please try again." if error else ""
+            action='<a class="google-button" href="/auth/google">Continue with Google <span aria-hidden="true">↗</span></a>'
+        page=(ROOT/"account.html").read_text().replace("{{ACTION}}",action).replace("{{STATUS}}",message)
+        return self.respond(200 if ready else 503,page.encode(),"text/html; charset=utf-8",head)
     def serve(self, head=False):
         path = urlsplit(self.path).path
         if path == "/auth/google":
@@ -55,15 +53,19 @@ class Handler(BaseHTTPRequestHandler):
                 session_cookie=auth.finish(q.get("code",[""])[0],q.get("state",[""])[0],auth.read_cookie(self.headers,auth.FLOW))
             except Exception:
                 return self.redirect("/signin?error=1",head,(auth.cookie(auth.FLOW,"",0),))
-            return self.redirect("/studio#studio",head,(session_cookie,auth.cookie(auth.FLOW,"",0)))
-        if path == "/signin":
+            return self.redirect("/services",head,(session_cookie,auth.cookie(auth.FLOW,"",0)))
+        if path in ("/","/signin"):
+            if auth.session(self.headers): return self.redirect("/services",head)
             return self.login_notice(head,"error=1" in urlsplit(self.path).query)
+        if path == "/services":
+            if not auth.session(self.headers): return self.redirect("/signin",head)
+            return self.respond(200,(ROOT/"services.html").read_bytes(),"text/html; charset=utf-8",head)
         if path == "/studio":
             if not auth.session(self.headers): return self.redirect("/signin",head)
             page=(ROOT/"index.html").read_text()
             page=page.replace("Continue with Google","Enter the studio").replace('>Sign in <span','>Studio <span')
             return self.respond(200,page.encode(),"text/html; charset=utf-8",head)
-        if path == "/":
+        if path == "/welcome":
             page=(ROOT/"index.html").read_text()
             start=page.index("<!--PRIVATE-BEGIN-->");end=page.index("<!--PRIVATE-END-->")+len("<!--PRIVATE-END-->")
             page=page[:start]+page[end:]
@@ -74,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/policy":
             return self.respond(200,json.dumps(auth.POLICY).encode(),"application/json",head)
         if path == "/api/health":
-            return self.respond(200, json.dumps({"status":"ok","version":"0.4.0","google_auth_configured":auth.configured(),"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
+            return self.respond(200, json.dumps({"status":"ok","version":"0.5.0","separate_signin_page":True,"google_auth_configured":auth.configured(),"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
         if path not in ROUTES:
             return self.respond(404, b"Not found", "text/plain", head)
         name, kind = ROUTES[path]
@@ -88,6 +90,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond(404,b"Not found","text/plain")
         if self.headers.get("Origin")!=auth.ORIGIN:
             return self.respond(403,b"Forbidden","text/plain")
-        return self.redirect("/",cookies=(auth.cookie(auth.SESSION,"",0),auth.cookie(auth.FLOW,"",0)))
+        return self.redirect("/signin",cookies=(auth.cookie(auth.SESSION,"",0),auth.cookie(auth.FLOW,"",0)))
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8000"))), Handler).serve_forever()

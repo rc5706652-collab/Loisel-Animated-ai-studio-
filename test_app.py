@@ -13,7 +13,7 @@ class TestPreview(unittest.TestCase):
         h.serve(head)
         return h.respond.call_args.args
     def test_home(self):
-        code, body, kind, _ = self.route("/")
+        code, body, kind, _ = self.route("/welcome")
         self.assertEqual(code, 200)
         self.assertIn(b"Every story", body)
         self.assertIn(b"Continue with Google", body)
@@ -36,7 +36,7 @@ class TestPreview(unittest.TestCase):
     def test_unknown(self):
         self.assertEqual(self.route("/README.md")[0], 404)
     def test_head(self):
-        self.assertTrue(self.route("/", True)[3])
+        self.assertTrue(self.route("/welcome", True)[3])
     def test_policy(self):
         page = (ROOT/"index.html").read_text()
         for term in ("5 <small>videos","30 <small>videos","Every 24 hours","Every 48 hours","5 free quality rejections","at least 10 followers","Hindi","English","Kannada"):
@@ -102,5 +102,31 @@ class TestPreview(unittest.TestCase):
             self.assertIn("HttpOnly",result)
             self.assertIn("Secure",result)
             self.assertIn("SameSite=Lax",result)
+    def test_entry_is_account_page(self):
+        with patch("auth.configured",return_value=True),patch("auth.session",return_value=None):
+            for path in ("/","/signin"):
+                code,body,*_=self.route(path)
+                self.assertEqual(code,200)
+                self.assertIn(b'account-glass',body)
+                self.assertIn(b'href="/auth/google"',body)
+                self.assertNotIn(b'id="brief"',body)
+    def test_signed_in_entry(self):
+        with patch("auth.session",return_value={"sub":"test"}):
+            self.assertEqual(self.route("/")[0],303)
+            self.assertEqual(self.route("/signin")[0],303)
+    def test_services_gate(self):
+        self.assertEqual(self.route("/services")[0],303)
+        with patch("auth.session",return_value={"sub":"test"}):
+            code,body,*_=self.route("/services")
+            self.assertEqual(code,200)
+            self.assertIn(b'Video Generation',body)
+            self.assertIn(b'/studio#studio',body)
+    def test_callback_services(self):
+        with patch("auth.configured",return_value=True),patch("auth.finish",return_value="mock-cookie"):
+            result=self.route("/auth/google/callback?code=test&state=test")
+            self.assertEqual(result[0],303)
+            self.assertIn(("Location","/services"),result[4])
+    def test_account_style(self):
+        self.assertIn(b"prefers-reduced-motion",self.route("/account.css")[1])
 if __name__ == "__main__":
     unittest.main()
