@@ -16,7 +16,7 @@ class TestPreview(unittest.TestCase):
         code, body, kind, _ = self.route("/welcome")
         self.assertEqual(code, 200)
         self.assertIn(b"Every story", body)
-        self.assertIn(b"Continue with Google", body)
+        self.assertIn(b"Enter demo studio", body)
         self.assertNotIn(b'id="brief"', body)
     def test_css(self):
         code, body, kind, _ = self.route("/style.css")
@@ -71,15 +71,20 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(data["normal"],{"videos":5,"hours":24})
         self.assertEqual(data["creator"]["videos"],30)
         self.assertFalse(data["enforced"])
-    def test_studio_gate(self):
-        self.assertEqual(self.route("/studio")[0],303)
-        with patch("auth.session",return_value={"sub":"test"}):
-            self.assertIn(b'id="brief"',self.route("/studio")[1])
-    def test_missing_auth_config(self):
-        with patch.dict(os.environ,{},clear=True):
-            code,body,*_=self.route("/signin")
-            self.assertEqual(code,503)
-            self.assertIn(b"not configured",body)
+    def test_public_studio(self):
+        for path in ("/","/studio"):
+            code,body,*_=self.route(path)
+            self.assertEqual(code,200)
+            self.assertIn(b'id="brief"',body)
+            self.assertIn(b'Generate demo video',body)
+            self.assertIn(b'/engine.js',body)
+            self.assertNotIn(b'google',body.lower())
+            self.assertNotIn(b'id="generate" disabled',body)
+    def test_legacy_login_redirect(self):
+        for path in ("/signin","/auth/google","/auth/google/callback","/draft"):
+            result=self.route(path)
+            self.assertEqual(result[0],303)
+            self.assertIn(("Location","/studio"),result[4])
     def test_signed_session(self):
         env={"GOOGLE_CLIENT_ID":"test","GOOGLE_CLIENT_SECRET":"test","SESSION_SECRET":"a"*48}
         with patch.dict(os.environ,env,clear=True):
@@ -102,45 +107,35 @@ class TestPreview(unittest.TestCase):
             self.assertIn("HttpOnly",result)
             self.assertIn("Secure",result)
             self.assertIn("SameSite=Lax",result)
-    def test_entry_is_account_page(self):
-        with patch("auth.configured",return_value=True),patch("auth.session",return_value=None):
-            for path in ("/","/signin"):
-                code,body,*_=self.route(path)
-                self.assertEqual(code,200)
-                self.assertIn(b'account-glass',body)
-                self.assertIn(b'href="/auth/google"',body)
-                self.assertNotIn(b'id="brief"',body)
-    def test_signed_in_entry(self):
-        with patch("auth.session",return_value={"sub":"test"}):
-            self.assertEqual(self.route("/")[0],303)
-            self.assertEqual(self.route("/signin")[0],303)
-    def test_services_gate(self):
-        self.assertEqual(self.route("/services")[0],303)
-        with patch("auth.session",return_value={"sub":"test"}):
-            code,body,*_=self.route("/services")
-            self.assertEqual(code,200)
-            self.assertIn(b'Video Generation',body)
-            self.assertIn(b'/studio#studio',body)
-    def test_callback_services(self):
-        with patch("auth.configured",return_value=True),patch("auth.finish",return_value="mock-cookie"):
-            result=self.route("/auth/google/callback?code=test&state=test")
-            self.assertEqual(result[0],303)
-            self.assertIn(("Location","/services"),result[4])
-    def test_account_style(self):
-        self.assertIn(b"prefers-reduced-motion",self.route("/account.css")[1])
-    def test_mobile_neural_page(self):
-        with patch("auth.session",return_value={"sub":"test"}):
-            code,body,*_=self.route("/studio")
-            self.assertEqual(code,200)
-            self.assertIn(b'Generate video',body)
-            self.assertIn(b'/draft#studio',body)
-            self.assertNotIn(b'/engine.js',body)
-    def test_neural_status_requires_auth(self):
-        self.assertEqual(self.route("/api/neural/availability")[0],401)
-        with patch("auth.session",return_value={"sub":"test"}),patch("neural_jobs.allowed",return_value=False):
+    def test_public_services(self):
+        code,body,*_=self.route("/services")
+        self.assertEqual(code,200)
+        self.assertIn(b'Video Generation',body)
+        self.assertNotIn(b'Sign out',body)
+    def test_demo_script(self):
+        code,body,*_=self.route("/demo-studio.js")
+        self.assertEqual(code,200)
+        self.assertIn(b'recordLocal',body)
+        self.assertIn(b'Demo video ready',body)
+        self.assertNotIn(b'/api/neural',body)
+    def test_neural_disabled_even_for_signed_in_user(self):
+        with patch("auth.session",return_value={"sub":"test"}),patch("neural_jobs.enabled",return_value=True):
             code,body,*_=self.route("/api/neural/availability")
             self.assertEqual(code,200)
             self.assertFalse(json.loads(body)["enabled"])
-            self.assertEqual(self.route("/api/neural/video?id=x")[0],403)
+            self.assertEqual(self.route("/api/neural/video?id=x")[0],503)
+    def test_neural_post_disabled(self):
+        for path in ("/api/neural/submit","/api/neural/claim","/api/neural/finish"):
+            h=object.__new__(Handler)
+            h.path=path
+            h.headers={}
+            h.respond=Mock()
+            h.do_POST()
+            self.assertEqual(h.respond.call_args.args[0],503)
+    def test_demo_health(self):
+        value=json.loads(self.route("/api/health")[1])
+        self.assertTrue(value["public_demo"])
+        self.assertFalse(value["authentication_required"])
+        self.assertFalse(value["neural_pilot_configured"])
 if __name__ == "__main__":
     unittest.main()

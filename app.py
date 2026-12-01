@@ -7,7 +7,7 @@ import auth
 import neural_jobs as nj
 
 ROOT = Path(__file__).resolve().parent
-ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
+ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/demo-studio.js": ("demo-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def respond(self, code, body, content_type, head=False, extra=()):
         self.send_response(code)
@@ -51,51 +51,21 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(size))
     def serve(self, head=False):
         path = urlsplit(self.path).path
-        if path == "/auth/google":
-            if head or not auth.configured(): return self.login_notice(head)
-            destination,flow=auth.start()
-            return self.redirect(destination,head,(flow,))
-        if path == "/auth/google/callback":
-            if head or not auth.configured(): return self.login_notice(head)
-            q=parse_qs(urlsplit(self.path).query)
-            try:
-                session_cookie=auth.finish(q.get("code",[""])[0],q.get("state",[""])[0],auth.read_cookie(self.headers,auth.FLOW))
-            except Exception:
-                return self.redirect("/signin?error=1",head,(auth.cookie(auth.FLOW,"",0),))
-            return self.redirect("/services",head,(session_cookie,auth.cookie(auth.FLOW,"",0)))
-        if path in ("/","/signin"):
-            if auth.session(self.headers): return self.redirect("/services",head)
-            return self.login_notice(head,"error=1" in urlsplit(self.path).query)
-        if path == "/services":
-            if not auth.session(self.headers): return self.redirect("/signin",head)
-            return self.respond(200,(ROOT/"services.html").read_bytes(),"text/html; charset=utf-8",head)
-        if path == "/studio":
-            if not auth.session(self.headers): return self.redirect("/signin",head)
+        if path in ("/signin","/auth/google","/auth/google/callback","/draft"):
+            return self.redirect("/studio",head)
+        if path in ("/","/studio"):
             return self.respond(200,(ROOT/"mobile-studio.html").read_bytes(),"text/html; charset=utf-8",head)
+        if path == "/services":
+            return self.respond(200,(ROOT/"services.html").read_bytes(),"text/html; charset=utf-8",head)
         if path.startswith("/api/neural/"):
-            session=auth.session(self.headers)
-            if not session: return self.json_response(401,{"error":"Sign in required."},head)
-            sub=session["sub"]
-            if path=="/api/neural/availability": return self.json_response(200,{"enabled":nj.allowed(sub),"inference_verified":False},head)
-            if not nj.allowed(sub): return self.json_response(403,{"error":"Pilot not enabled."},head)
-            jid=parse_qs(urlsplit(self.path).query).get("id",[""])[0]
-            if path=="/api/neural/status":
-                data=nj.status(sub,jid)
-                return self.json_response(200 if data else 404,data or {"error":"Job expired or unavailable."},head)
-            if path=="/api/neural/video":
-                data=nj.video(sub,jid)
-                if data is None: return self.json_response(404,{"error":"Video unavailable."},head)
-                return self.respond(200,data,"video/mp4",head)
-            return self.json_response(404,{"error":"Not found."},head)
-        if path == "/draft":
-            if not auth.session(self.headers): return self.redirect("/signin",head)
-            page=(ROOT/"index.html").read_text()
-            page=page.replace("Continue with Google","Enter the studio").replace('>Sign in <span','>Studio <span')
-            return self.respond(200,page.encode(),"text/html; charset=utf-8",head)
+            if path == "/api/neural/availability":
+                return self.json_response(200,{"enabled":False,"inference_verified":False,"reason":"Public demo only."},head)
+            return self.json_response(503,{"error":"Private neural generation is disabled in public demo mode."},head)
         if path == "/welcome":
             page=(ROOT/"index.html").read_text()
             start=page.index("<!--PRIVATE-BEGIN-->");end=page.index("<!--PRIVATE-END-->")+len("<!--PRIVATE-END-->")
             page=page[:start]+page[end:]
+            page=page.replace("Continue with Google","Enter demo studio").replace(">Sign in <span",">Open demo <span")
             for asset in ("engine.js","studio.js","director-core.js","director-ui.js"):
                 page=page.replace(f'<script defer src="/{asset}"></script>',"")
             page=page.replace('<button type="button" class="motion-toggle" id="motion" aria-pressed="false">Pause motion</button>','')
@@ -103,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/policy":
             return self.respond(200,json.dumps(auth.POLICY).encode(),"application/json",head)
         if path == "/api/health":
-            return self.respond(200, json.dumps({"status":"ok","version":"0.6.0","neural_pilot_configured":nj.enabled(),"separate_signin_page":True,"google_auth_configured":auth.configured(),"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
+            return self.respond(200, json.dumps({"status":"ok","version":"0.6.1","neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
         if path not in ROUTES:
             return self.respond(404, b"Not found", "text/plain", head)
         name, kind = ROUTES[path]
@@ -115,23 +85,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         path=urlsplit(self.path).path
         if path.startswith("/api/neural/"):
-            try:
-                if path in ("/api/neural/claim","/api/neural/finish"):
-                    if not nj.worker_ok(self.headers.get("Authorization")): return self.json_response(403,{"error":"Worker unauthorized."})
-                    if path.endswith("/claim"): return self.json_response(200,{"job":nj.claim()})
-                    return self.json_response(200,nj.finish(self.read_json(12*1024*1024)))
-                if path=="/api/neural/submit":
-                    session=auth.session(self.headers)
-                    if not session or self.headers.get("Origin")!=auth.ORIGIN or not nj.allowed(session["sub"]):
-                        return self.json_response(403,{"error":"Pilot not enabled or sign-in required."})
-                    return self.json_response(202,nj.submit(session["sub"],self.read_json(3*1024*1024)))
-                return self.json_response(404,{"error":"Not found."})
-            except (ValueError,TypeError): return self.json_response(400,{"error":"Invalid request or file."})
-            except RuntimeError: return self.json_response(409,{"error":"GPU busy or job no longer available."})
-        if path!="/auth/logout":
-            return self.respond(404,b"Not found","text/plain")
-        if self.headers.get("Origin")!=auth.ORIGIN:
-            return self.respond(403,b"Forbidden","text/plain")
-        return self.redirect("/signin",cookies=(auth.cookie(auth.SESSION,"",0),auth.cookie(auth.FLOW,"",0)))
+            return self.json_response(503,{"error":"Private neural generation is disabled in public demo mode."})
+        if path == "/auth/logout":
+            if self.headers.get("Origin")!=auth.ORIGIN:
+                return self.respond(403,b"Forbidden","text/plain")
+            return self.redirect("/studio",cookies=(auth.cookie(auth.SESSION,"",0),auth.cookie(auth.FLOW,"",0)))
+        return self.respond(404,b"Not found","text/plain")
 if __name__ == "__main__":
     ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", "8000"))), Handler).serve_forever()
