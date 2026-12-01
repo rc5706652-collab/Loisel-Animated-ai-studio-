@@ -128,5 +128,19 @@ class TestPreview(unittest.TestCase):
             self.assertIn(("Location","/services"),result[4])
     def test_account_style(self):
         self.assertIn(b"prefers-reduced-motion",self.route("/account.css")[1])
+    def test_mobile_neural_page(self):
+        with patch("auth.session",return_value={"sub":"test"}):
+            code,body,*_=self.route("/studio")
+            self.assertEqual(code,200)
+            self.assertIn(b'Generate video',body)
+            self.assertIn(b'/draft#studio',body)
+            self.assertNotIn(b'/engine.js',body)
+    def test_neural_status_requires_auth(self):
+        self.assertEqual(self.route("/api/neural/availability")[0],401)
+        with patch("auth.session",return_value={"sub":"test"}),patch("neural_jobs.allowed",return_value=False):
+            code,body,*_=self.route("/api/neural/availability")
+            self.assertEqual(code,200)
+            self.assertFalse(json.loads(body)["enabled"])
+            self.assertEqual(self.route("/api/neural/video?id=x")[0],403)
 if __name__ == "__main__":
     unittest.main()
