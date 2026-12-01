@@ -12,7 +12,7 @@ function puppetPlan(text,b){
  }
  const supported=roles.length>0&&!/\b(tigers?|dogs?|wolves?|wolf|birds?|eagles?|robots?|ships?|boats?|planets?|dragons?|horses?|elephants?)\b/.test(s)&&!["space","ocean","city"].includes(b.environment);
  if(!supported)return null;
- return {roles,setting:/\b(battlefield|battle field|chariot|war camp)\b/.test(s)?"battlefield":/\b(palace|temple|courtyard|fort)\b/.test(s)?"palace":b.environment==="forest"?"forest":"field",
+ return {roles,blindfold:/\b(blindfold(?:ed)?|covered eyes)\b/.test(s),setting:/\b(battlefield|battle field|chariot|war camp)\b/.test(s)?"battlefield":/\b(palace|temple|courtyard|fort)\b/.test(s)?"palace":b.environment==="forest"?"forest":"field",
  gesture:/\b(speak(?:s|ing)?|talk(?:s|ing)?|gestur(?:e|es|ing)|rais(?:e|es|ing)|bless(?:es|ing)?|curs(?:e|es|ing)|argu(?:e|es|ing)|point(?:s|ing)?)\b/.test(s),
  walking:/\b(walk(?:s|ing)?|approach(?:es|ing)?|arriv(?:e|es|ing)|enter(?:s|ing)?)\b/.test(s),
  turn:/\b(turn(?:s|ing)?|face(?:s)?|facing|look(?:s|ing)?)\b/.test(s),fire:/\b(fire|flames?|torch(?:es)?|embers?|burn(?:s|ing)?)\b/.test(s)};
@@ -24,6 +24,7 @@ function puppetPose(p,i,w,h,t,duration){
  return {x:x+(p.walking?direction*w*.085*(ease-1):0),y:h*.79-Math.abs(stride)*h*.005,scale:Math.min(h*.37/176,w/(n===3?275:220)),face:p.turn&&progress>.55?(i===0?1:-1):direction,stride,gesture:p.gesture?Math.pow(Math.max(0,Math.sin(progress*Math.PI)),1.4)*(i===0?1:.43):0};
 }
 function renderPuppet(ctx,w,h,b,t){
+ if(b.puppet.setting==='battlefield'&&typeof renderHeritageBattle==='function'&&typeof Path2D==='function')return renderHeritageBattle(ctx,w,h,b,t);
  const p=b.puppet,u=Math.min(w,h),ink="#42312d",gold="#d5b56f",cream="#ede0ba",sienna="#aa765a",seed=b.seed||1;
  const R=i=>{let v=Math.imul((i+1)^seed,1597334677);return ((v^(v>>>16))>>>0)/4294967296};
  function path(a,fill=null,stroke=null,lw=1.25){ctx.beginPath();for(const [op,...v] of a){if(op==="M")ctx.moveTo(...v);if(op==="L")ctx.lineTo(...v);if(op==="Q")ctx.quadraticCurveTo(...v);if(op==="C")ctx.bezierCurveTo(...v);if(op==="Z")ctx.closePath()}if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke()}}

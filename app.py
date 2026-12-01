@@ -7,7 +7,7 @@ import auth
 import neural_jobs as nj
 
 ROOT = Path(__file__).resolve().parent
-ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/demo-studio.js": ("demo-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/puppet.js": ("puppet.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
+ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/demo-studio.js": ("demo-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/puppet.js": ("puppet.js", "text/javascript; charset=utf-8"), "/heritage.js": ("heritage.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def respond(self, code, body, content_type, head=False, extra=()):
         self.send_response(code)
@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/policy":
             return self.respond(200,json.dumps(auth.POLICY).encode(),"application/json",head)
         if path == "/api/health":
-            return self.respond(200, json.dumps({"status":"ok","version":"0.8.0","traditional_puppet_rig":True,"illustrated_demo_v2":True,"neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
+            return self.respond(200, json.dumps({"status":"ok","version":"0.9.0","heritage_battlefield":True,"traditional_puppet_rig":True,"illustrated_demo_v2":True,"neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
         if path not in ROUTES:
             return self.respond(404, b"Not found", "text/plain", head)
         name, kind = ROUTES[path]

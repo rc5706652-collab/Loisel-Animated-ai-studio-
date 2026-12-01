@@ -153,5 +153,10 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'function renderPuppet',body)
         self.assertIn(b'function puppetPose',body)
         self.assertTrue(json.loads(self.route("/api/health")[1])["traditional_puppet_rig"])
+    def test_heritage_battlefield(self):
+        self.assertIn(b'/heritage.js',self.route("/studio")[1])
+        self.assertIn(b'renderHeritageBattle',self.route("/heritage.js")[1])
+        self.assertIn(b'blindfold',self.route("/puppet.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_battlefield"])
 if __name__ == "__main__":
     unittest.main()
