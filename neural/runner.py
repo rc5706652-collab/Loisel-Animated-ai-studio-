@@ -14,6 +14,7 @@ STYLES = {
 }
 NEGATIVE = "text, watermark, logo, photorealistic, glossy 3D, distorted anatomy, extra limbs, duplicated subjects, blurry"
 WIDTH, HEIGHT, FPS, FRAMES = 320, 576, 24, 121
+PROFILES = {'smoke': (256,448,24,49), 'benchmark': (WIDTH,HEIGHT,FPS,FRAMES)}
 
 def prompts(brief, style):
     brief = brief.strip()
@@ -24,13 +25,14 @@ def prompts(brief, style):
     motion = f"{brief}. {direction}. Continuous meaningful subject movement, natural joint articulation and reactions, preserve character identity and costume, keep both interacting subjects in view when applicable, coherent temporal motion. No static slideshow or repeated idle pose."
     return artwork, motion
 
-def motion_command(python, ltx_dir, first_frame, output_dir, motion, seed, config):
+def motion_command(python, ltx_dir, first_frame, output_dir, motion, seed, config, profile=PROFILES['benchmark']):
+    width,height,fps,frames=profile
     return [str(python), str(ltx_dir / "inference.py"), "--prompt="+motion,
             "--negative_prompt="+NEGATIVE+", frozen pose, flicker, jitter",
             "--conditioning_media_paths", str(first_frame),
             "--conditioning_start_frames", "0", "--output_path", str(output_dir),
-            "--pipeline_config", str(config), "--height", str(HEIGHT), "--width", str(WIDTH),
-            "--num_frames", str(FRAMES), "--frame_rate", str(FPS), "--seed", str(seed),
+            "--pipeline_config", str(config), "--height", str(height), "--width", str(width),
+            "--num_frames", str(frames), "--frame_rate", str(fps), "--seed", str(seed),
             "--offload_to_cpu", "true"]
 
 def preflight():
@@ -66,12 +68,13 @@ def artwork_stage(prompt, reference, output, seed):
                generator=torch.Generator(device="cpu").manual_seed(seed),**kwargs).images[0]
     image.save(output)
 
-def inspect_video(path):
+def inspect_video(path, profile=PROFILES['benchmark']):
+    width,height,fps,frames=profile
     result=subprocess.run(["ffprobe","-v","error","-select_streams","v:0","-show_entries","stream=width,height,nb_frames:format=duration","-of","json",str(path)],check=True,capture_output=True,text=True,timeout=30)
     meta=json.loads(result.stdout)
     stream=meta["streams"][0]
     duration=float(meta["format"]["duration"])
-    if not 4.7<=duration<=5.3 or (stream["width"],stream["height"])!=(WIDTH,HEIGHT):
+    if abs(duration-frames/fps)>0.3 or (stream["width"],stream["height"])!=(width,height):
         raise RuntimeError("Unexpected video duration or dimensions.")
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(path),"-f","null","-"],check=True,timeout=60)
     return {"duration_seconds":duration,"width":stream["width"],"height":stream["height"],"frames":stream.get("nb_frames")}
@@ -85,6 +88,7 @@ def main():
     parser.add_argument("--ltx-python",type=Path,required=True,help="Interpreter in the separately installed LTX environment")
     parser.add_argument("--out",type=Path,default=Path("local-renders"))
     parser.add_argument("--seed",type=int,default=42)
+    parser.add_argument("--profile",choices=PROFILES,default="smoke")
     parser.add_argument("--accept-model-licenses",action="store_true")
     args=parser.parse_args()
     if not args.accept_model_licenses:
@@ -100,6 +104,9 @@ def main():
     if args.reference and not args.reference.is_file():
         parser.error("Reference file not found.")
     gpu=preflight()
+    subprocess.run([str(python), "-c", "import torch; assert torch.cuda.is_available() and torch.cuda.is_bf16_supported(), 'LTX CUDA/BF16 unavailable'"],check=True,timeout=60)
+    subprocess.run([str(python), str(ltx/"inference.py"), "--help"],cwd=ltx,check=True,timeout=120,stdout=subprocess.DEVNULL)
+    profile=PROFILES[args.profile]
     directory=args.out.resolve()/uuid.uuid4().hex
     directory.mkdir(parents=True,exist_ok=False)
     keyframe=directory/"original-keyframe.png"
@@ -118,13 +125,13 @@ def main():
     subprocess.run(cmd,check=True,timeout=3600)
     art_seconds=round(time.monotonic()-started,2)
     raw=directory/"motion";raw.mkdir()
-    subprocess.run(motion_command(python,ltx,keyframe,raw,motion,args.seed,config),cwd=ltx,check=True,timeout=3600)
+    subprocess.run(motion_command(python,ltx,keyframe,raw,motion,args.seed,config,profile),cwd=ltx,check=True,timeout=3600)
     candidates=list(raw.rglob("*.mp4"))
     if len(candidates)!=1: raise RuntimeError("Expected exactly one generated MP4; inspect motion folder.")
     final=directory/"video.mp4"
     subprocess.run(["ffmpeg","-v","error","-i",str(candidates[0]),"-map","0:v:0","-c:v","libx264","-pix_fmt","yuv420p","-movflags","+faststart","-an",str(final)],check=True,timeout=120)
-    meta=inspect_video(final)
-    report={"status":"technical_output_validated","creative_quality":"unreviewed","models":{"art":"SDXL base 1.0","motion":"LTX 2B 0.9.6 distilled","style":"IP-Adapter style-only" if args.reference else "text"},"gpu":gpu,"art_seconds":art_seconds,"total_seconds":round(time.monotonic()-started,2),"seed":args.seed,"style":args.style,"video":meta}
+    meta=inspect_video(final,profile)
+    report={"status":"technical_output_validated","creative_quality":"unreviewed","models":{"art":"SDXL base 1.0","motion":"LTX 2B 0.9.6 distilled","style":"IP-Adapter style-only" if args.reference else "text"},"gpu":gpu,"art_seconds":art_seconds,"total_seconds":round(time.monotonic()-started,2),"seed":args.seed,"profile":args.profile,"style":args.style,"video":meta}
     (directory/"report.json").write_text(json.dumps(report,indent=2))
     print(directory)
 
