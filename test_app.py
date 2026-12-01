@@ -175,5 +175,12 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'/layered.js',page)
         self.assertIn(b'LayeredHeritage',self.route("/layered.js")[1])
         self.assertEqual(json.loads(self.route("/api/health")[1])["aspect_ratios"],["9:16","16:9"])
+    def test_heritage_action_timeline(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b'forward/backward steps',page)
+        code=self.route("/layered.js")[1]
+        self.assertIn(b'function motionPlan',code)
+        self.assertIn(b'function pose',code)
+        self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_action_timeline"])
 if __name__ == "__main__":
     unittest.main()

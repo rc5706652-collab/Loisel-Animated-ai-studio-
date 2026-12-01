@@ -1,0 +1,22 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const root=__dirname;
+const src=["layered.js","puppet.js","engine.js"].map(p=>fs.readFileSync(path.join(root,p),"utf8")).join("\n");
+const {compileScenes,LayeredHeritage:L,frameDimensions}=vm.runInNewContext(src+"\n;({compileScenes,LayeredHeritage,frameDimensions})");
+const prompt="A queen and a warrior stand on a battlefield. The queen raises her hand. The warrior bows. Then the warrior steps backward and takes a defensive stance.";
+const p=compileScenes(prompt,8,"layered","Portrait")[0].blueprint.puppet;
+assert.deepEqual(Array.from(p.motion,e=>e.kind),["raise","bow","retreat","guard"]);
+assert.deepEqual(Array.from(p.motion,e=>Array.from(e.actors)),[[0],[1],[1],[1]]);
+function at(event,i,z=.5){return L.pose(p,i,(event.start+(event.end-event.start)*z)*8,8)}
+assert(at(p.motion[0],0).g>.9);assert.equal(at(p.motion[0],1).g,0);
+assert(at(p.motion[1],1).tilt>15);assert.equal(at(p.motion[1],0).tilt,0);
+assert(at(p.motion[2],1).travel<0);assert.equal(at(p.motion[2],0).travel,0);
+assert(at(p.motion[3],1).guard>.9);assert.equal(at(p.motion[3],0).guard,0);
+assert.equal(L.pose(p,1,8,8).travel,-.055);
+const overlap=compileScenes("A queen and a warrior stand in a palace. The queen raises her hand while the warrior bows.",6,"layered","Landscape")[0].blueprint.puppet.motion;
+assert.equal(overlap[0].start,overlap[1].start);
+assert.equal(overlap[0].end,overlap[1].end);
+const quiet=compileScenes("A queen and a warrior stand in a palace.",5,"layered")[0].blueprint.puppet;assert.equal(quiet.motion.length,0);assert.equal(L.pose(quiet,0,2,5).g,0);
+for(const orientation of ["Portrait","Landscape"]){const d=frameDimensions({short:540},orientation,true);assert.equal(d.width/d.height,orientation==="Portrait"?9/16:16/9);for(let t=0;t<=8;t+=.05)for(let i=0;i<2;i++){const m=L.pose(p,i,t,8),x=L.layout(d.width,d.height,2).xs[i]+m.face*d.width*m.travel;assert(x>d.width*.12&&x<d.width*.88);assert(Object.values(m).every(Number.isFinite));}}
+assert.throws(()=>compileScenes("A warrior fights a tiger.",5,"layered"));
+assert(compileScenes("A warrior fights a tiger.",5,"cinematic")[0].blueprint.combat);
+console.log("Action timeline tests passed.");

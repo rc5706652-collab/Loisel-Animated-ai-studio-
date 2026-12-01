@@ -5,7 +5,59 @@ const LayeredHeritage=(()=>{
  function layout(w,h,n){if(![1,2,3].includes(n))throw Error('Heritage supports one to three characters.');const wide=w>h,scale=Math.min(h*(wide?.68:.38)/480,w/(n*235+30));return {wide,scale,foot:h*(wide?.84:.80),horizon:h*(wide?.60:.64),xs:Array.from({length:n},(_,i)=>n===1?w*.5:n===2?w*(wide?.36:.28)+(wide?.28:.44)*w*i:w*.18+w*.64*i/(n-1))}}
  async function prepare(){if(atlas)return atlas;if(!loading)loading=(async()=>{const response=await fetch('/artwork.json',{cache:'force-cache'});if(!response.ok)throw Error('Heritage artwork unavailable.');const data=await response.json();const out={};await Promise.all(Object.entries(data).map(async([key,a])=>{if(Array.isArray(a)){out[key]=a;return}const url=URL.createObjectURL(new Blob([a.svg],{type:'image/svg+xml'}));try{const im=new Image();im.src=url;await im.decode();const canvas=document.createElement('canvas');canvas.width=a.w*2;canvas.height=a.h*2;canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);out[key]={...a,im:canvas}}finally{URL.revokeObjectURL(url)}}));atlas=out;return out})().catch(e=>{loading=null;throw e});return loading}
  function supported(p){return !!p&&p.roles.length>=1&&p.roles.length<=3&&p.roles.every(r=>r.role==='woman'&&r.royal||r.role==='warrior'||r.role==='royal')&&['battlefield','palace','forest','field'].includes(p.setting)}
- function pose(p,i,t,duration){const q=Math.max(0,Math.min(1,t/Math.max(.01,duration))),g=p.gesture?Math.sin(Math.PI*q)**2*(i===0?1:.38):0,walk=p.walking?Math.sin(t*5.5+i*.7)*Math.min(1,Math.max(0,(1-q)*6)):0;return {g,walk,q,tilt:g*(i===0?-3:3),face:i===0?1:-1}}
+ /* A bounded, deterministic action timeline for the approved royal rigs. */
+ function motionPlan(text,p){
+  const rules=[["retreat",/\b(?:step(?:s|ped|ping)?\s+(?:back(?:ward[s]?)?|away)|retreat(?:s|ed|ing)?|recoil(?:s|ed|ing)?|dodg(?:e|es|ed|ing))\b/gi],["advance",/\b(?:step(?:s|ped|ping)?\s+(?:forward|closer)|approach(?:es|ed|ing)?|walk(?:s|ed|ing)?(?:\s+forward)?|advanc(?:e|es|ed|ing))\b/gi],["bow",/\b(?:bow(?:s|ed|ing)?|nod(?:s|ded|ding)?|lower(?:s|ed|ing)?\s+(?:(?:his|her|their|the)\s+)?head)\b/gi],["guard",/\b(?:defensive\s+(?:pose|stance)|block(?:s|ed|ing)?|guard(?:s|ed|ing)?|defend(?:s|ed|ing)?)\b/gi],["raise",/\b(?:rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?)\s+(?:(?:his|her|their|the)\s+)?(?:(?:right|left)\s+)?(?:hand|arm)s?\b/gi],["point",/\b(?:point(?:s|ed|ing)?|gestur(?:e|es|ed|ing)|speak(?:s|ing)?|talk(?:s|ed|ing)?|bless(?:es|ed|ing)?|curs(?:e|es|ed|ing))\b/gi],["react",/\b(?:react(?:s|ed|ing)?|startl(?:e|es|ed|ing)|flinch(?:es|ed|ing)?)\b/gi]];
+  const matches=[];
+  for(const [kind,re] of rules)for(const m of text.matchAll(re))matches.push({kind,at:m.index,len:m[0].length});
+  matches.sort((a,b)=>a.at-b.at||b.len-a.len);
+  const filtered=matches.filter((m,i)=>!i||m.at>=matches[i-1].at+matches[i-1].len).slice(0,8);
+  const subject=/\b(queen|princess|woman|king|prince|warrior|soldier|she|he|both|they|two warriors)\b/gi;
+  const resolve=(value,last)=>{
+   const s=value.toLowerCase();
+   if(s==="both"||s==="they"||s==="two warriors")return p.roles.map((_,i)=>i);
+   if(s==="she"||s==="he"){const wanted=s==="she"?r=>r.role==="woman":r=>r.role!=="woman";return last.length===1&&wanted(p.roles[last[0]])?last:[Math.max(0,p.roles.findIndex(wanted))]}
+   const exact=p.roles.findIndex(r=>r.label===s);
+   if(exact>=0)return [exact];
+   const i=p.roles.findIndex(r=>/queen|princess|woman/.test(s)?r.role==="woman":/king|prince/.test(s)?r.role==="royal":r.role==="warrior");
+   return i<0?last:[i];
+  };
+  let last=[0],previousEnd=0;const events=[];
+  for(const m of filtered){
+   const before=text.slice(previousEnd,m.at);const boundary=Math.max(before.lastIndexOf("."),before.lastIndexOf(";"),before.lastIndexOf("\n"));
+   const clause=before.slice(boundary+1),subjects=[...clause.matchAll(subject)];
+   if(subjects.length)last=resolve(subjects.at(-1)[0],last);
+   // A subject followed by "and" and another role can specify both.
+   if(subjects.length>=2&&/\band\b/i.test(clause.slice(subjects[0].index,subjects[1].index))&&!/\b(?:while|then|after|before)\b/i.test(clause))last=[...new Set(subjects.flatMap(s=>resolve(s[0],last)))];
+   events.push({kind:m.kind,actors:[...last],overlap:/\b(?:while|as|simultaneously)\b/i.test(clause)&&events.length>0});
+   previousEnd=m.at+m.len;
+  }
+  if(!events.length&&p.gesture)events.push({kind:"point",actors:[0],overlap:false});
+  const groups=[];for(const event of events){if(event.overlap&&groups.length)groups.at(-1).push(event);else groups.push([event])}
+  return groups.flatMap((group,i)=>group.map(e=>({kind:e.kind,actors:e.actors,start:.06+.88*i/groups.length,end:.06+.88*(i+1)/groups.length})));
+ }
+ const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
+ const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
+ function pose(p,i,t,duration){
+  const q=clamp(t/Math.max(.01,duration)),face=i===0?1:-1;
+  if(!p.motion){const g=p.gesture?Math.sin(Math.PI*q)**2*(i===0?1:.38):0,walk=p.walking?Math.sin(t*5.5+i*.7)*Math.min(1,Math.max(0,(1-q)*6)):0;return {g,walk,q,tilt:g*(i===0?-3:3),face,travel:p.walking?.035*(q-1):0,lean:0,guard:0,point:0,bob:0}}
+  let g=0,walk=0,tilt=0,travel=0,lean=0,guard=0,point=0,bob=0;
+  for(const e of p.motion){
+   if(!e.actors.includes(i))continue;
+   const z=clamp((q-e.start)/Math.max(.001,e.end-e.start)),active=q>=e.start&&q<=e.end;
+   const envelope=active?Math.sin(Math.PI*z)**2:0;
+   if(e.kind==="advance"||e.kind==="retreat"){
+    const dir=e.kind==="advance"?1:-1;
+    travel+=dir*.055*ease(z);
+    if(active){walk+=dir*Math.sin(z*Math.PI*4)*Math.sin(Math.PI*z);bob+=Math.abs(Math.sin(z*Math.PI*4))*envelope*5;lean+=dir*2.5*envelope;}
+   }else if(e.kind==="raise"){g=Math.max(g,envelope);tilt+=-3*envelope;lean+=1.8*envelope}
+   else if(e.kind==="point"){point=Math.max(point,envelope);g=Math.max(g,.62*envelope);tilt+=2*envelope}
+   else if(e.kind==="bow"){tilt+=20*envelope;lean+=6*envelope;g=Math.max(g,.12*envelope)}
+   else if(e.kind==="guard"){guard=Math.max(guard,envelope);g=Math.max(g,.65*envelope);lean-=4*envelope;tilt-=4*envelope}
+   else if(e.kind==="react"){tilt-=10*envelope;lean-=5*envelope;guard=Math.max(guard,.45*envelope)}
+  }
+  return {g:clamp(g),walk:clamp(walk,-1,1),q,tilt:clamp(tilt,-14,24),face,travel:clamp(travel,-.065,.065),lean:clamp(lean,-6,7),guard:clamp(guard),point:clamp(point),bob:Math.min(5,bob)};
+ }
  function draw(ctx,w,h,b,t){if(!atlas)throw Error('Artwork not loaded.');const p=b.puppet,L=layout(w,h,p.roles.length),{wide,scale,foot,horizon,xs}=L,u=Math.min(w,h),q=Math.min(1,t/Math.max(.01,b.duration));
  const rnd=i=>{let z=Math.imul((i+1)^(b.seed||144),1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
  function path(d,f,s=null,l=1){const a=new Path2D(d);if(f){ctx.fillStyle=f;ctx.fill(a)}if(s){ctx.strokeStyle=s;ctx.lineWidth=l;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke(a)}}
@@ -25,10 +77,10 @@ const LayeredHeritage=(()=>{
  if(p.fire){for(const x of [w*.06,w*.94]){ctx.save();ctx.translate(x,foot-h*.09);ctx.scale(scale*.9,scale*.9);const glow=ctx.createRadialGradient(0,-20,2,0,-20,105);glow.addColorStop(0,'#ffda8266');glow.addColorStop(1,'#ffbf6300');ell(0,-14,90,110,glow);path('M-40 0H40L30 15H-30Z','#8c6c48',ink,2);ell(0,0,40,6,'#47312a',gold,1.2);for(let i=0;i<6;i++){const dx=(i-2.5)*11,height=36+18*(1+Math.sin(t*5+i));path("M"+(dx-7)+" -1Q"+(dx-17)+" "+(-height*.4)+" "+(dx+3*Math.sin(t*4+i))+" "+(-height)+"Q"+(dx+17)+" "+(-height*.45)+" "+(dx+8)+" -1Z",i%2?'#e6a85a':'#f8d58b')}ctx.restore()}}
  for(let i=0;i<30;i++){const x=rnd(i+100)*w,y=foot+rnd(i+170)*(h-foot)*.92;line(x,y,x+5*scale,y-14*scale,'#c9aa7a',1.2);line(x,y,x-6*scale,y-9*scale,'#c9aa7a',1.1)}
  function sprite(name){const a=atlas[name];ctx.drawImage(a.im,a.x,a.y,a.w,a.h)}
- for(let i=0;i<p.roles.length;i++){const role=p.roles[i],key=role.role==='woman'?'queen':'warrior',m=pose(p,i,t,b.duration);const x=xs[i]+(p.walking?m.face*w*.035*(m.q-1):0);ell(x,foot+5,64*scale,8*scale,'#36252277');ctx.save();ctx.translate(x,foot-Math.abs(m.walk)*4*scale);ctx.scale(scale*m.face,scale);
- for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((front?-9-(queen?66:22)*m.g+6*m.walk:14-5*m.walk)*Math.PI/180);sprite(key+'_upper');ctx.translate(0,55);ctx.rotate((front?-12-24*m.g:-7)*Math.PI/180);sprite(key+'_fore');ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate(m.tilt*Math.PI/180);sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head');ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+.24*m.walk));sprite('warrior_leg');ctx.restore()}else sprite(layer)}ctx.restore()}
+ for(let i=0;i<p.roles.length;i++){const role=p.roles[i],key=role.role==='woman'?'queen':'warrior',m=pose(p,i,t,b.duration);const x=xs[i]+m.face*w*m.travel;ell(x,foot+5,64*scale,8*scale,'#36252277');ctx.save();ctx.translate(x,foot-(Math.abs(m.walk)*4+m.bob)*scale);ctx.scale(scale*m.face,scale);ctx.translate(0,-94);ctx.rotate(m.lean*Math.PI/180);ctx.translate(0,94);
+ for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((front?-9-(queen?74:68)*m.g-12*m.point+10*m.walk:14-8*m.walk-46*m.guard)*Math.PI/180);sprite(key+'_upper');ctx.translate(0,55);ctx.rotate((front?-12-30*m.g+15*m.point-32*m.guard:-7-45*m.guard)*Math.PI/180);sprite(key+'_fore');ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate(m.tilt*Math.PI/180);sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head');ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+.38*m.walk));sprite('warrior_leg');ctx.restore()}else sprite(layer)}ctx.restore()}
  for(let i=0;i<48;i++){const x=rnd(i+300)*w+5*Math.sin(t+i),y=h*((rnd(i+400)-t*.018+4)%1),r=(.7+1.5*rnd(i+500))*Math.max(1,scale);ell(x,y,r,r*.85,'#f5dfad99')}
  ctx.restore();const v=ctx.createRadialGradient(w*.5,h*.56,u*.28,w*.5,h*.56,Math.max(w,h)*.7);v.addColorStop(0,'#1f172100');v.addColorStop(1,'#20171f77');ctx.fillStyle=v;ctx.fillRect(0,0,w,h);
  }
- return {prepare,supported,draw,layout,pose};
+ return {prepare,supported,draw,layout,pose,motionPlan};
 })();
