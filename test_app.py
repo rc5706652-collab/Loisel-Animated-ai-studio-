@@ -145,5 +145,13 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'function scenePose',engine)
         self.assertIn(b'a.kind==="tiger"',engine)
         self.assertTrue(json.loads(self.route("/api/health")[1])["illustrated_demo_v2"])
+    def test_traditional_puppet_style(self):
+        self.assertIn(b'Traditional illustrated puppet 2D',self.route("/studio")[1])
+        self.assertIn(b'/puppet.js',self.route("/studio")[1])
+        code,body,*_=self.route("/puppet.js")
+        self.assertEqual(code,200)
+        self.assertIn(b'function renderPuppet',body)
+        self.assertIn(b'function puppetPose',body)
+        self.assertTrue(json.loads(self.route("/api/health")[1])["traditional_puppet_rig"])
 if __name__ == "__main__":
     unittest.main()

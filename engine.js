@@ -24,6 +24,7 @@ function scenePose(b,j,w,h,t){
  return {x:x+travel,y:h*.81+(fight&&a.kind==="tiger"?-h*.065*advance:0),scale,phase:phase*(a.action==="run"?1.7:1),moving:moving||fight,face:fight&&a.kind==="tiger"?direction:1,attack:fight?advance:0,retreat:fight?retreat:0};
 }
 function render(ctx,w,h,b,t){
+ if(b.style==="puppet"&&b.puppet&&typeof renderPuppet==="function")return renderPuppet(ctx,w,h,b,t);
  const u=Math.min(w,h),seed=b.seed||1,progress=Math.min(1,t/b.duration),night=b.lighting==="night",dusk=b.lighting==="sunset",env=b.environment,ink="#271c23",gold="#edbd68";
  const R=n=>{let z=Math.imul((n+1)^seed,1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
  function path(commands,fill,stroke=null,lw=2){ctx.beginPath();for(const [op,...args] of commands){if(op==="M")ctx.moveTo(...args);else if(op==="L")ctx.lineTo(...args);else if(op==="C")ctx.bezierCurveTo(...args);else if(op==="Q")ctx.quadraticCurveTo(...args);else if(op==="Z")ctx.closePath()}if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke()}}
@@ -113,7 +114,7 @@ function compileScenes(script,duration,style="cinematic"){
  const candidates=visuals.length?visuals:clauses;
  const parts=Array.from({length:Math.min(limit,candidates.length)},(_,i)=>candidates.slice(Math.floor(i*candidates.length/Math.min(limit,candidates.length)),Math.floor((i+1)*candidates.length/Math.min(limit,candidates.length))).join(" "));
  if(!parts.length)parts.push(script);
- return parts.map((line,j)=>{const start=j*duration/parts.length,end=(j+1)*duration/parts.length;const b=plan(line.slice(0,1500),Math.max(1,Math.round(end-start)),"Portrait");b.duration=end-start;b.seed=seedFor(line);b.style=["cinematic","puppet","horror"].includes(style)?style:"cinematic";return {start,end,blueprint:b}});
+ return parts.map((line,j)=>{const start=j*duration/parts.length,end=(j+1)*duration/parts.length;const b=plan(line.slice(0,1500),Math.max(1,Math.round(end-start)),"Portrait");b.duration=end-start;b.seed=seedFor(line);b.style=["cinematic","puppet","horror"].includes(style)?style:"cinematic";if(b.style==="puppet"&&typeof puppetPlan==="function")b.puppet=puppetPlan(line,b);return {start,end,blueprint:b}});
 }
 function sceneAt(scenes,t){return scenes.find(s=>t<s.end)||scenes[scenes.length-1]}
 function mimeFor(MediaRecorder){return ["video/mp4","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x))||null}
