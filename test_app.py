@@ -158,5 +158,22 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'renderHeritageBattle',self.route("/heritage.js")[1])
         self.assertIn(b'blindfold',self.route("/puppet.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_battlefield"])
+    def test_layered_artwork_integrity(self):
+        import hashlib
+        code,raw,*_=self.route("/artwork.json")
+        self.assertEqual(code,200)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),"e78a2bbd32b49a1c1c9553a28c65b0d244fbebfea32bbe7fcdaf9f9970e814ad")
+        data=json.loads(raw)
+        for key in ("queen_upper","queen_fore","queen_head","queen_head_visible","warrior_upper","warrior_fore","warrior_leg","warrior_head"):
+            self.assertIn("<svg",data[key]["svg"])
+        self.assertIn("arm1",data["queen_layers"])
+    def test_layered_routes_and_formats(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b'id="orientation"',page)
+        self.assertIn(b'9:16',page)
+        self.assertIn(b'16:9',page)
+        self.assertIn(b'/layered.js',page)
+        self.assertIn(b'LayeredHeritage',self.route("/layered.js")[1])
+        self.assertEqual(json.loads(self.route("/api/health")[1])["aspect_ratios"],["9:16","16:9"])
 if __name__ == "__main__":
     unittest.main()

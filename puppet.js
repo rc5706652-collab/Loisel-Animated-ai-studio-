@@ -24,7 +24,7 @@ function puppetPose(p,i,w,h,t,duration){
  return {x:x+(p.walking?direction*w*.085*(ease-1):0),y:h*.79-Math.abs(stride)*h*.005,scale:Math.min(h*.37/176,w/(n===3?275:220)),face:p.turn&&progress>.55?(i===0?1:-1):direction,stride,gesture:p.gesture?Math.pow(Math.max(0,Math.sin(progress*Math.PI)),1.4)*(i===0?1:.43):0};
 }
 function renderPuppet(ctx,w,h,b,t){
- if(b.puppet.setting==='battlefield'&&typeof renderHeritageBattle==='function'&&typeof Path2D==='function')return renderHeritageBattle(ctx,w,h,b,t);
+ if(w<=h&&b.puppet.setting==='battlefield'&&typeof renderHeritageBattle==='function'&&typeof Path2D==='function')return renderHeritageBattle(ctx,w,h,b,t);
  const p=b.puppet,u=Math.min(w,h),ink="#42312d",gold="#d5b56f",cream="#ede0ba",sienna="#aa765a",seed=b.seed||1;
  const R=i=>{let v=Math.imul((i+1)^seed,1597334677);return ((v^(v>>>16))>>>0)/4294967296};
  function path(a,fill=null,stroke=null,lw=1.25){ctx.beginPath();for(const [op,...v] of a){if(op==="M")ctx.moveTo(...v);if(op==="L")ctx.lineTo(...v);if(op==="Q")ctx.quadraticCurveTo(...v);if(op==="C")ctx.bezierCurveTo(...v);if(op==="Z")ctx.closePath()}if(fill){ctx.fillStyle=fill;ctx.fill()}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=lw;ctx.lineJoin="round";ctx.lineCap="round";ctx.stroke()}}

@@ -24,6 +24,7 @@ function scenePose(b,j,w,h,t){
  return {x:x+travel,y:h*.81+(fight&&a.kind==="tiger"?-h*.065*advance:0),scale,phase:phase*(a.action==="run"?1.7:1),moving:moving||fight,face:fight&&a.kind==="tiger"?direction:1,attack:fight?advance:0,retreat:fight?retreat:0};
 }
 function render(ctx,w,h,b,t){
+ if(b.style==="layered")return LayeredHeritage.draw(ctx,w,h,b,t);
  if(b.style==="puppet"&&b.puppet&&typeof renderPuppet==="function")return renderPuppet(ctx,w,h,b,t);
  const u=Math.min(w,h),seed=b.seed||1,progress=Math.min(1,t/b.duration),night=b.lighting==="night",dusk=b.lighting==="sunset",env=b.environment,ink="#271c23",gold="#edbd68";
  const R=n=>{let z=Math.imul((n+1)^seed,1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
@@ -106,15 +107,39 @@ function render(ctx,w,h,b,t){
 }
 
 
-function compileScenes(script,duration,style="cinematic"){
+function frameDimensions(p,orientation,layered=false){
+ if(!["Portrait","Landscape"].includes(orientation))throw Error("Invalid aspect ratio.");
+ const short=layered&&p.short===540?720:p.short===480?432:p.short;
+ const long=short*16/9;
+ return orientation==="Portrait"?{width:short,height:long}:{width:long,height:short};
+}
+function compileLayeredScenes(script,duration,orientation){
+ const parts=script.split(/(?:^|\n)\s*scene\s+\d+\s*[:.-]\s*/i).map(x=>x.trim()).filter(Boolean);
+ if(parts.length>8||parts.length>duration||parts.some(x=>x.length>1500))throw Error("Use up to 8 explicit scenes, at most 1500 characters each.");
+ let previous=null;
+ return parts.map((line,j)=>{
+  const start=j*duration/parts.length,end=(j+1)*duration/parts.length;
+  if(/\b(fight(?:s|ing)?|attack(?:s|ing)?|fly(?:ing)?|jump(?:s|ing)?|run(?:s|ning)?|tigers?|horses?|dragons?|elephants?)\b/i.test(line))throw Error("Layered heritage supports royal characters, walking and gestures. Choose the older cinematic mode for other supported subjects.");
+  const b=plan(line,Math.max(1,Math.round(end-start)),orientation);let p=puppetPlan(line,b);
+  if(!p&&previous&&!/\b(queen|king|warrior|princess|prince|person|soldier|woman|man|people|messenger|priest|dog|bird|robot|boat|ship|planet)\b/i.test(line)){
+   p=puppetPlan(previous.roles.map(r=>r.label).join(" and ")+" "+line,b);
+   if(p)p.blindfold=previous.blindfold;
+  }
+  if(!LayeredHeritage.supported(p))throw Error("Layered heritage currently supports one to three queens, kings, princes, princesses or warriors in battlefield, palace, forest or field scenes.");
+  b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
+ });
+}
+function compileScenes(script,duration,style="cinematic",orientation="Portrait"){
  if(typeof script!=="string"||!script.trim()||script.length>6000||!validDuration(duration))throw Error("Invalid creative brief.");
+ if(!["Portrait","Landscape"].includes(orientation))throw Error("Invalid aspect ratio.");
+ if(style==="layered")return compileLayeredScenes(script,duration,orientation);
  const limit=Math.min(8,Math.max(1,Math.floor(duration/4)));
  const clauses=script.split(/(?:\r?\n)+|(?<=[.!?।])\s+/u).map(x=>x.trim()).filter(Boolean);
  const visuals=clauses.filter(x=>!/\b(narrat(?:or|ion|e)|voice|background music|sound effects|art style|animation style|duration)\b/i.test(x)||/\b(walk|run|fly|forest|warrior|city|temple|mountain)\b/i.test(x));
  const candidates=visuals.length?visuals:clauses;
  const parts=Array.from({length:Math.min(limit,candidates.length)},(_,i)=>candidates.slice(Math.floor(i*candidates.length/Math.min(limit,candidates.length)),Math.floor((i+1)*candidates.length/Math.min(limit,candidates.length))).join(" "));
  if(!parts.length)parts.push(script);
- return parts.map((line,j)=>{const start=j*duration/parts.length,end=(j+1)*duration/parts.length;const b=plan(line.slice(0,1500),Math.max(1,Math.round(end-start)),"Portrait");b.duration=end-start;b.seed=seedFor(line);b.style=["cinematic","puppet","horror"].includes(style)?style:"cinematic";if(b.style==="puppet"&&typeof puppetPlan==="function")b.puppet=puppetPlan(line,b);return {start,end,blueprint:b}});
+ return parts.map((line,j)=>{const start=j*duration/parts.length,end=(j+1)*duration/parts.length;const b=plan(line.slice(0,1500),Math.max(1,Math.round(end-start)),orientation);b.duration=end-start;b.seed=seedFor(line);b.style=["cinematic","puppet","horror"].includes(style)?style:"cinematic";if(b.style==="puppet"&&typeof puppetPlan==="function")b.puppet=puppetPlan(line,b);return {start,end,blueprint:b}});
 }
 function sceneAt(scenes,t){return scenes.find(s=>t<s.end)||scenes[scenes.length-1]}
 function mimeFor(MediaRecorder){return ["video/mp4","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x))||null}
@@ -126,23 +151,24 @@ async function makeAudio(script,duration){
  const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),samples=buffer.getChannelData(0);for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.15;const noise=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();noise.buffer=buffer;noise.loop=true;filter.type="lowpass";filter.frequency.value=horror?220:480;gain.gain.value=.018;noise.connect(filter).connect(gain).connect(master);noise.start(start);noise.stop(start+duration+.2);nodes.push(noise);return {ac,stream:dest.stream,close:async()=>{for(const node of nodes)try{node.stop()}catch{};dest.stream.getTracks().forEach(t=>t.stop());await ac.close()}};
  }catch(e){await ac.close();throw e}
 }
-async function recordLocal({script,duration,canvas,signal,onProgress,style="cinematic"}){
- const scenes=compileScenes(script,duration,style);
+async function recordLocal({script,duration,canvas,signal,onProgress,style="cinematic",orientation="Portrait"}){
+ const scenes=compileScenes(script,duration,style,orientation);
+ if(style==="layered")await LayeredHeritage.prepare();
  if(!window.MediaRecorder||!canvas.captureStream)throw Error("This browser does not support local video export.");
  const mime=mimeFor(MediaRecorder);if(!mime)throw Error("No supported video encoder.");
  if(document.hidden||signal.aborted)throw Error("Keep the studio visible.");
  let audio,stream,rec,raf,timer,abort,visibility,err;const chunks=[];let bytes=0;
  try{
- const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");const startBench=performance.now();canvas.width=360;canvas.height=640;for(let i=0;i<5;i++)render(ctx,360,640,scenes[0].blueprint,i*.03);ctx.getImageData(0,0,1,1);const p=profile((performance.now()-startBench)/5,navigator.deviceMemory||0,navigator.hardwareConcurrency||0);canvas.width=p.short;canvas.height=p.long;
+ const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");const startBench=performance.now();const bench=frameDimensions({short:360},orientation);canvas.width=bench.width;canvas.height=bench.height;for(let i=0;i<5;i++)render(ctx,canvas.width,canvas.height,scenes[0].blueprint,i*.03);ctx.getImageData(0,0,1,1);const p=profile((performance.now()-startBench)/5,navigator.deviceMemory||0,navigator.hardwareConcurrency||0);const dims=frameDimensions(p,orientation,style==="layered");canvas.width=dims.width;canvas.height=dims.height;
  render(ctx,canvas.width,canvas.height,scenes[0].blueprint,0);
  audio=await makeAudio(script,duration);
  if(signal.aborted||document.hidden)throw Error("Generation cancelled.");
  stream=canvas.captureStream(p.fps);for(const track of audio.stream.getAudioTracks())stream.addTrack(track);
- rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:1200000,audioBitsPerSecond:64000});
+ rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(canvas.width,canvas.height)>=720?2200000:1200000,audioBitsPerSecond:64000});
  const finished=new Promise(resolve=>{rec.onstop=resolve;rec.onerror=()=>{err=Error("Recording failed.");resolve()}});
  rec.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes>48*1024*1024){err=Error("Output exceeded memory limit.");return}chunks.push(e.data)}};
  rec.start(1000);
  await new Promise((resolve,reject)=>{abort=()=>reject(Error("Generation cancelled."));visibility=()=>{if(document.hidden)reject(Error("Tab hidden; recording cancelled."))};signal.addEventListener("abort",abort,{once:true});document.addEventListener("visibilitychange",visibility);timer=setTimeout(()=>reject(Error("Recording timeout.")),(duration+15)*1000);const start=performance.now();let last=-Infinity;function tick(now){try{if(err)throw err;if(signal.aborted)throw Error("Generation cancelled.");const elapsed=Math.min(duration,(now-start)/1000);if(now-last>=1000/p.fps-2||elapsed===duration){const scene=sceneAt(scenes,elapsed);render(ctx,canvas.width,canvas.height,scene.blueprint,elapsed-scene.start);last=now;onProgress(Math.floor(elapsed/duration*100),scenes.indexOf(scene)+1,scenes.length)}if(elapsed>=duration)resolve();else raf=requestAnimationFrame(tick)}catch(e){reject(e)}}raf=requestAnimationFrame(tick)});
- rec.stop();clearTimeout(timer);await Promise.race([finished,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Encoder did not finish.")),5000)})]);if(err)throw err;const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size)throw Error("Empty recording.");return {blob,count:scenes.length};
+ rec.stop();clearTimeout(timer);await Promise.race([finished,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Encoder did not finish.")),5000)})]);if(err)throw err;const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size)throw Error("Empty recording.");return {blob,count:scenes.length,width:canvas.width,height:canvas.height};
  }finally{clearTimeout(timer);cancelAnimationFrame(raf);if(abort)signal.removeEventListener("abort",abort);if(visibility)document.removeEventListener("visibilitychange",visibility);if(rec&&rec.state!=="inactive")try{rec.stop()}catch{};if(stream)stream.getTracks().forEach(t=>t.stop());if(audio)try{await audio.close()}catch{}}
 }
