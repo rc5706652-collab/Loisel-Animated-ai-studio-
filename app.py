@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/policy":
             return self.respond(200,json.dumps(auth.POLICY).encode(),"application/json",head)
         if path == "/api/health":
-            return self.respond(200, json.dumps({"status":"ok","version":"0.6.1","neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
+            return self.respond(200, json.dumps({"status":"ok","version":"0.7.0","illustrated_demo_v2":True,"neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
         if path not in ROUTES:
             return self.respond(404, b"Not found", "text/plain", head)
         name, kind = ROUTES[path]

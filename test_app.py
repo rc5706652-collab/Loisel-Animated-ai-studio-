@@ -137,5 +137,13 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(value["public_demo"])
         self.assertFalse(value["authentication_required"])
         self.assertFalse(value["neural_pilot_configured"])
+    def test_illustrated_upgrade(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b'id="style"',page)
+        self.assertIn(b'Illustrated',page.replace(b'illustrated',b'Illustrated'))
+        engine=self.route("/engine.js")[1]
+        self.assertIn(b'function scenePose',engine)
+        self.assertIn(b'a.kind==="tiger"',engine)
+        self.assertTrue(json.loads(self.route("/api/health")[1])["illustrated_demo_v2"])
 if __name__ == "__main__":
     unittest.main()
