@@ -195,5 +195,9 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'running bursts',self.route("/studio")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_fast_motion"])
         self.assertIn(b'legSwing',self.route("/layered.js")[1])
+    def test_jump_motion(self):
+        self.assertIn(b'forward, upward and backward jumps',self.route("/studio")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_jump_motion"])
+        self.assertIn(b'ballistic-shaped arc',self.route("/layered.js")[1])
 if __name__ == "__main__":
     unittest.main()

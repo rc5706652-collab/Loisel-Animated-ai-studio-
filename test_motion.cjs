@@ -73,3 +73,25 @@ for(const orientation of ["Portrait","Landscape"]){
  }
 }
 console.log("Fast movement tests passed.");
+
+const jumper=compileScenes("A warrior and a messenger stand in a forest. The warrior jumps forward and lands. The messenger reacts.",6,"layered")[0].blueprint.puppet;
+assert.deepEqual(Array.from(jumper.motion,e=>e.kind),["jump","react"]);
+assert.deepEqual(Array.from(jumper.motion,e=>Array.from(e.actors)),[[0],[1]]);
+const j=jumper.motion[0],secs=(j.end-j.start)*6,burst=Math.min(secs,1.35),begin=j.start*6+(secs-burst)*.18;
+const jpose=k=>L.pose(jumper,0,begin+burst*k,6);
+assert(jpose(.10).crouch>10);assert(jpose(.48).air>95);assert(jpose(.48).tuck>.99);assert(jpose(.88).landing>.99);assert(jpose(.88).crouch>14);
+assert.equal(L.pose(jumper,1,begin+burst*.48,6).air,0);
+assert.equal(L.pose(jumper,0,6,6).air,0);
+assert.equal(L.pose(jumper,0,6,6).travel,.085);
+for(const [word,travel] of [["upward",0],["backward",-.085]]){
+ const p=compileScenes("A warrior jumps "+word+" in a forest.",5,"layered")[0].blueprint.puppet;
+ assert.equal(L.pose(p,0,5,5).travel,travel);
+}
+for(const orientation of ["Portrait","Landscape"]){
+ const d=frameDimensions({short:540},orientation,true),layout=L.layout(d.width,d.height,2);
+ for(let t=0;t<=6;t+=.01)for(let i=0;i<2;i++){const m=L.pose(jumper,i,t,6);const x=layout.xs[i]+m.face*d.width*m.travel;assert(Object.values(m).every(Number.isFinite));assert(x>d.width*.12&&x<d.width*.88);assert(m.air>=0&&m.air<=96);}
+}
+assert.throws(()=>compileScenes("A queen jumps forward in a palace.",8,"layered"),/Jumping currently/);
+assert.throws(()=>compileScenes("Two warriors spar and jump.",8,"layered"),/aerial combat/);
+assert.throws(()=>compileScenes("A warrior flies in a forest.",8,"layered"),/not flying/);
+console.log("Jump and landing tests passed.");
