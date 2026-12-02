@@ -20,3 +20,23 @@ for(const orientation of ["Portrait","Landscape"]){const d=frameDimensions({shor
 assert.throws(()=>compileScenes("A warrior fights a tiger.",5,"layered"));
 assert(compileScenes("A warrior fights a tiger.",5,"cinematic")[0].blueprint.combat);
 console.log("Action timeline tests passed.");
+
+const duel=compileScenes("Two royal warriors spar on a battlefield at sunset.",8,"layered","Portrait")[0].blueprint.puppet;
+assert.equal(duel.duel.kind,"sparring");
+assert.equal(duel.roles.length,2);
+assert(L.pose(duel,0,8*.365,8).attack>.95);
+assert(L.pose(duel,1,8*.365,8).block>.95);
+assert(L.pose(duel,1,8*.675,8).attack>.95);
+assert(L.pose(duel,0,8*.675,8).block>.95);
+for(const orientation of ["Portrait","Landscape"]){
+ const d=frameDimensions({short:540},orientation,true),layout=L.layout(d.width,d.height,2);
+ for(let t=0;t<=8;t+=.02){
+  const poses=[0,1].map(i=>L.pose(duel,i,t,8)),xs=L.duelPositions(layout,d.width,poses);
+  assert(poses.every(m=>Object.values(m).every(Number.isFinite)));
+  assert(xs[0]>0&&xs[1]<d.width&&xs[1]-xs[0]>=Math.min(layout.xs[1]-layout.xs[0],155*layout.scale)-1e-7);
+ }
+}
+assert.throws(()=>compileScenes("Two warriors fight with swords.",8,"layered"),/Weapon artwork/);
+assert.throws(()=>compileScenes("A queen and a warrior fight.",8,"layered"),/exactly two/);
+assert.throws(()=>compileScenes("A lone warrior fights.",8,"layered"),/exactly two/);
+console.log("Duel timeline tests passed.");

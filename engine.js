@@ -119,14 +119,14 @@ function compileLayeredScenes(script,duration,orientation){
  let previous=null;
  return parts.map((line,j)=>{
   const start=j*duration/parts.length,end=(j+1)*duration/parts.length;
-  if(/\b(fight(?:s|ing)?|attack(?:s|ing)?|fly(?:ing)?|jump(?:s|ing)?|run(?:s|ning)?|tigers?|horses?|dragons?|elephants?)\b/i.test(line))throw Error("Layered heritage supports royal characters, walking and gestures. Choose the older cinematic mode for other supported subjects.");
+  if(/\b(fly(?:ing)?|jump(?:s|ing)?|run(?:s|ning)?|tigers?|horses?|dragons?|elephants?)\b/i.test(line))throw Error("Layered heritage supports royal characters, walking and gestures. Choose the older cinematic mode for other supported subjects.");
   const b=plan(line,Math.max(1,Math.round(end-start)),orientation);let p=puppetPlan(line,b);
   if(!p&&previous&&!/\b(queen|king|warrior|princess|prince|person|soldier|woman|man|people|messenger|priest|dog|bird|robot|boat|ship|planet)\b/i.test(line)){
    p=puppetPlan(previous.roles.map(r=>r.label).join(" and ")+" "+line,b);
    if(p)p.blindfold=previous.blindfold;
   }
   if(!LayeredHeritage.supported(p))throw Error("Layered heritage currently supports one to three queens, kings, princes, princesses or warriors in battlefield, palace, forest or field scenes.");
-  p.motion=LayeredHeritage.motionPlan(line,p);b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
+  p.duel=LayeredHeritage.duelPlan(line,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(line,p);b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
  });
 }
 function compileScenes(script,duration,style="cinematic",orientation="Portrait"){

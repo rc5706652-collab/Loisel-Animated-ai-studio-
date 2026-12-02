@@ -182,5 +182,9 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'function motionPlan',code)
         self.assertIn(b'function pose',code)
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_action_timeline"])
+    def test_heritage_duel_preview(self):
+        self.assertIn(b'preset unarmed',self.route("/studio")[1])
+        self.assertIn(b'function duelPose',self.route("/layered.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_duel_preview"])
 if __name__ == "__main__":
     unittest.main()
