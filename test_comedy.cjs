@@ -1,0 +1,12 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const src=["comedy.js","engine.js"].map(p=>fs.readFileSync(path.join(__dirname,p),"utf8")).join("\n");
+const {compileScenes,Comedy2D,render,frameDimensions}=vm.runInNewContext(src+"\n;({compileScenes,Comedy2D,render,frameDimensions})");
+const scenes=compileScenes("Scene 1: A college student wears blue and opens his textbook in a study room. A laptop sits on the desk.\nScene 2: His phone vibrates. His eyes widen.\nScene 3: He scrolls through memes.\nScene 4: He realizes three hours have passed and falls off his chair.",24,"comedy");
+assert.equal(scenes.length,4);assert.equal(scenes[3].end,24);assert(scenes[3].blueprint.comedy.props.laptop);assert(scenes[3].blueprint.comedy.props.phone);assert.equal(scenes[3].blueprint.comedy.elapsed,3);
+assert.deepEqual(JSON.parse(JSON.stringify(scenes.map(s=>s.blueprint.comedy.actions))),[["study"],["buzz","shock"],["scroll"],["shock","fall"]]);
+assert.throws(()=>compileScenes("A student flies to Mars.",8,"comedy"),/not supported/);
+assert.throws(()=>compileScenes("Two students laugh.",8,"comedy"),/one character/);
+let drawn=0;const ctx=new Proxy({}, {get(o,k){return k in o?o[k]:(...args)=>{assert(args.filter(x=>typeof x==="number").every(Number.isFinite));drawn++}},set(o,k,v){o[k]=v;return true}});
+for(const orientation of ["Portrait","Landscape"]){const d=frameDimensions({short:540},orientation);for(const scene of scenes){for(let j=0;j<=120;j++){const t=scene.blueprint.duration*j/120,p=Comedy2D.pose(scene.blueprint,t);assert(Object.values(p).filter(x=>typeof x==="number").every(Number.isFinite));assert(p.zoom>=1&&p.zoom<=1.25);assert(p.drop>=0&&p.drop<=95);render(ctx,d.width,d.height,scene.blueprint,t)}}}
+assert(drawn>1000);
+console.log("Comedy tests passed.");

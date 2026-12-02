@@ -223,5 +223,11 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b"animated cloth attachments",page)
         self.assertIn(b"function secondary",self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["dynamic_character_physics"])
+    def test_comedy_preview(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b'value="comedy"',page)
+        self.assertIn(b'/comedy.js',page)
+        self.assertIn(b'Comedy2D',self.route("/comedy.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_2d_preview"])
 if __name__ == "__main__":
     unittest.main()

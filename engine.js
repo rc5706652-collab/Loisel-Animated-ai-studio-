@@ -25,6 +25,7 @@ function scenePose(b,j,w,h,t){
 }
 function render(ctx,w,h,b,t){
  if(b.style==="layered")return LayeredHeritage.draw(ctx,w,h,b,t);
+ if(b.style==="comedy")return Comedy2D.draw(ctx,w,h,b,t);
  if(b.style==="puppet"&&b.puppet&&typeof renderPuppet==="function")return renderPuppet(ctx,w,h,b,t);
  const u=Math.min(w,h),seed=b.seed||1,progress=Math.min(1,t/b.duration),night=b.lighting==="night",dusk=b.lighting==="sunset",env=b.environment,ink="#271c23",gold="#edbd68";
  const R=n=>{let z=Math.imul((n+1)^seed,1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
@@ -135,6 +136,7 @@ function compileScenes(script,duration,style="cinematic",orientation="Portrait")
  if(typeof script!=="string"||!script.trim()||script.length>6000||!validDuration(duration))throw Error("Invalid creative brief.");
  if(!["Portrait","Landscape"].includes(orientation))throw Error("Invalid aspect ratio.");
  if(style==="layered")return compileLayeredScenes(script,duration,orientation);
+ if(style==="comedy")return Comedy2D.compile(script,duration);
  const limit=Math.min(8,Math.max(1,Math.floor(duration/4)));
  const clauses=script.split(/(?:\r?\n)+|(?<=[.!?।])\s+/u).map(x=>x.trim()).filter(Boolean);
  const visuals=clauses.filter(x=>!/\b(narrat(?:or|ion|e)|voice|background music|sound effects|art style|animation style|duration)\b/i.test(x)||/\b(walk|run|fly|forest|warrior|city|temple|mountain)\b/i.test(x));
