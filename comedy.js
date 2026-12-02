@@ -2,26 +2,35 @@
 const Comedy2D=(()=>{
  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),ease=x=>{x=clamp(x);return x*x*(3-2*x)},pulse=(x,a,b)=>x>a&&x<b?Math.sin(Math.PI*(x-a)/(b-a))**2:0;
  function compile(script,duration){
-  const parts=script.split(/(?:^|\n)\s*scene\s+\d+\s*[:.-]\s*/i).map(s=>s.trim()).filter(Boolean);
+  // A style or camera preamble is metadata, not an extra scene. Accept common
+  // plain-text and Markdown scene headings, including scene ranges in parentheses.
+  const heading=/(?:^|\n)\s*(?:#{1,6}\s*)?(?:\*\*)?scene\s+\d+\s*(?:\([^)\n]*\))?\s*(?::|[.–—-])\s*(?:\*\*)?/gi;
+  const matches=[...script.matchAll(heading)];
+  const stripDirections=s=>s.split(/\r?\n/).filter(line=>!/^\s*(?:\*\*)?(?:animation style|art style|style|visual style|camera|shot|cinematography|voice|narration|audio|music|sfx|sound effects|aspect ratio|duration)\s*[:：]/i.test(line)).join("\n").trim();
+  const preamble=matches.length?script.slice(0,matches[0].index):"";
+  const parts=matches.length?matches.map((m,i)=>stripDirections(script.slice(m.index+m[0].length,matches[i+1]?.index??script.length))):[stripDirections(script)];
+  if(parts.some(s=>!s))throw Error("A scene is empty. Describe what the character does inside each scene.");
   if(parts.length>8||parts.length>duration||parts.some(s=>s.length>1500))throw Error("Comedy 2D supports up to eight explicit scenes, maximum 1500 characters each.");
   let holding=false,elapsedHours=0;let setting="room",props={book:false,laptop:false,phone:false,chair:false},color="blue";
+  const sharedHue=preamble.match(/\b(?:wears?|wearing|shirt is)\s+(?:a\s+)?(blue|green|red|yellow)\b/i);if(sharedHue)color=sharedHue[1].toLowerCase();
   return parts.map((text,i)=>{
    const s=text.toLowerCase();
    if(/\b(?:classroom|college classroom)\b/.test(s))setting="classroom";else if(/\b(?:bedroom|study room|room|home)\b/.test(s))setting="room";else if(/\b(?:office|workplace)\b/.test(s))setting="office";
    for(const [key,re] of Object.entries({book:/\b(?:book|textbook|study|studying)\b/,laptop:/\b(?:laptop|computer)\b/,phone:/\b(?:phone|mobile|scroll|scrolling|memes?)\b/,chair:/\b(?:chair|desk|student|study|office|seated)\b/}))if(re.test(s))props[key]=true;
    const hue=s.match(/\b(?:wears?|wearing|shirt is)\s+(?:a\s+)?(blue|green|red|yellow)\b/);if(hue)color=hue[1];
    const actions=[];
-   if(/\b(?:opens?|opening|study|studies|studying|reads?|reading)\b/.test(s))actions.push("study");
+   if(/\b(?:study|studies|studying|reads?|reading|read|turns? (?:a |the )?pages?|page turning|revises?|revision)\b/.test(s)||/\b(?:book|textbook|notebook)\b/.test(s)&&/\b(?:opens?|opening|sits?|sitting|seated|looks? down|holds?|holding)\b/.test(s))actions.push("study");
    if(/\b(?:vibrates?|buzz(?:es|ing)?|notification|rings?)\b/.test(s))actions.push("buzz");
    if(/\b(?:picks? up|picking up|grabs?|reaches? for)\b/.test(s)&&/\b(?:phone|mobile)\b/.test(s)||actions.includes("buzz"))actions.push("pickup");
-   if(/\b(?:scrolls?|scrolling|memes?|reels?|swipes?)\b/.test(s))actions.push("scroll");
+   if(/\b(?:scrolls?|scrolling|memes?|reels?|swipes?|swiping|short videos?|doomscroll(?:s|ing)?)\b/.test(s))actions.push("scroll");
    const beforeElapsed=elapsedHours;const hours=s.match(/\b(three|3|two|2|one|1|four|4)\s+hours?\b/);if(hours||/\b(?:looks? at|sees?|checks?)\s+(?:the\s+)?clock\b/.test(s)){actions.push("clock");if(hours)elapsedHours=({one:1,two:2,three:3,four:4}[hours[1]]||Number(hours[1]));}
    if(/\b(?:notices?|realizes?|realises?|shock(?:ed)?|surpris(?:ed|e)|hours? (?:have )?passed|eyes widen)\b/.test(s)||actions.includes("clock")&&actions.includes("fall"))actions.push("shock");
    if(/\b(?:falls?|falling|trips?|slips?|collapse[sd]?)\b/.test(s)){if(actions.includes("clock")&&!actions.includes("shock"))actions.push("shock");actions.push("fall");}
    if(/\b(?:laughs?|laughing|giggles?)\b/.test(s))actions.push("laugh");
    if(/\b(?:angry|furious|rage)\b/.test(s))actions.push("angry");
    if(/\b(?:confused|confusion|puzzled)\b/.test(s))actions.push("confused");
-   if(!actions.length)throw Error("Comedy scene "+(i+1)+": use study, phone buzz, scrolling, shock, fall, laugh, anger or confusion. Arbitrary cartoon actions are not supported yet.");
+   if(!actions.length&&/\b(?:sits?|sitting|seated|stands?|standing|waits?|waiting|idle)\b/.test(s)&&!/\b(?:fly|flies|flying|fight|fights|dances?|dancing|runs?|running|jumps?|jumping)\b/.test(s)){actions.push("idle");if(/\b(?:sits?|sitting|seated)\b/.test(s))props.chair=true;}
+   if(!actions.length)throw Error("Comedy scene "+(i+1)+": no supported character action found. Describe reading a book, sitting, phone pickup, scrolling reels, looking at the clock, shock, falling or another supported action. Style and camera directions alone are not scenes.");
    if(/\b(?:two|three|four|2|3|4)\s+(?:students|characters|people|friends|workers)\b|\b(?:friend|teacher|boss|classmate|colleague)\b/.test(s))throw Error("Comedy preview currently supports one character per scene.");
    if(actions.includes("fall")||actions.includes("study"))props.chair=true;
    if(actions.includes("study"))props.book=true;
@@ -38,6 +47,7 @@ const Comedy2D=(()=>{
   const z=clamp(offset/weights[idx]),kind=a[idx],e=pulse(z,.12,.88),hit=pulse(z,.26,.55),after=ease((z-.38)/.37);
   let eyes=1,mouth="smile",tilt=0,sx=1,sy=1,drop=0,arm=0,shake=0,zoom=1,phone=0,blink=0;
   const prior=a.slice(0,idx),elapsedShown=kind==="clock"||prior.includes("clock")?b.comedy.elapsed||0:b.comedy.elapsedBefore||0,held=b.comedy.startsHolding||prior.some(x=>["pickup","scroll"].includes(x));let grip=held?1:0,read=0,turn=0,swipe=0,clock=0,gazeX=3,gazeY=0;
+  if(kind==="idle"){mouth="flat";blink=pulse((t*.8)%1,.84,.99);}
   if(kind==="study"){mouth="flat";read=1;turn=pulse((t*.72)%1,.28,.90);gazeX=5;gazeY=7;tilt=.10;grip=0;}
   if(kind==="buzz"){gazeX=8;gazeY=5;phone=pulse(z,.12,.75)*Math.sin(t*48);eyes=1+.55*e;mouth=e>.25?"o":"flat";zoom=1+.12*hit;tilt=-.08*e;}
   if(kind==="pickup"){grip=ease(z/.75);gazeX=7;gazeY=4;mouth="o";}

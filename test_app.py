@@ -241,5 +241,9 @@ class TestPreview(unittest.TestCase):
     def test_comedy_object_actions(self):
         self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_object_actions"])
         self.assertIn(b"function armTo",self.route("/comedy.js")[1])
+    def test_comedy_prompt_parser(self):
+        self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_prompt_parser"])
+        self.assertIn(b"stripDirections",self.route("/comedy.js")[1])
+        self.assertNotIn(b'id="style"',self.route("/studio")[1])
 if __name__ == "__main__":
     unittest.main()
