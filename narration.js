@@ -11,7 +11,7 @@ const SceneNarration=(()=>{
  function status(s){$("voice-status").textContent=s}
  function stopWorker(){if(rejectVoice)rejectVoice(Error("Voice generation cancelled."));else if(worker){worker.terminate();worker=null}}
  function setBusy(v){busy=v;sync()}
- function sync(){$("voice-prepare").disabled=busy||locked;$("voice-consent").disabled=busy||locked;$("generate").disabled=busy||locked;$("voice-cancel").hidden=!busy;for(const r of rows){for(const e of [r.make,r.input,r.pace,r.file,r.clear])e.disabled=busy||locked;if(locked)r.audio.pause()}}
+ function sync(){$("voice-prepare").disabled=busy||locked;$("voice-consent").disabled=busy||locked;$("voice-required").disabled=busy||locked;$("generate").disabled=busy||locked;$("voice-cancel").hidden=!busy;for(const r of rows){for(const e of [r.make,r.input,r.pace,r.file,r.clear])e.disabled=busy||locked;if(locked)r.audio.pause()}}
  function invalidate(){serial++;stopWorker();busy=false;signature="";for(const r of rows){r.audio.pause();if(r.url)URL.revokeObjectURL(r.url)}rows=[];$("voice-scenes").replaceChildren();sync();status("Prepare narration scenes after changing the visual prompt or timing.")}
  function wave(samples,rate){const bytes=new ArrayBuffer(44+samples.length*2),v=new DataView(bytes);const word=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};word(0,"RIFF");v.setUint32(4,bytes.byteLength-8,true);word(8,"WAVE");word(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);word(36,"data");v.setUint32(40,samples.length*2,true);for(let i=0;i<samples.length;i++){const x=Number.isFinite(samples[i])?Math.max(-1,Math.min(1,samples[i])):0;v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([bytes],{type:"audio/wav"})}
  function synth(text,speed){return new Promise((resolve,reject)=>{
@@ -19,8 +19,8 @@ const SceneNarration=(()=>{
   let timer;
   const finish=(error,result)=>{clearTimeout(timer);rejectVoice=null;if(worker){worker.onmessage=null;worker.onerror=null}if(error){if(worker)worker.terminate();worker=null;reject(error)}else resolve(result)};
   rejectVoice=e=>finish(e);timer=setTimeout(()=>finish(Error("Local voice timed out. Try a shorter line or import audio.")),240000);
-  worker.onerror=()=>finish(Error("Local voice model could not load. Import audio instead."));
-  worker.onmessage=({data})=>{if(data.type==="progress")status("Downloading local model: "+data.percent+"% (first use).");else if(data.type==="error")finish(Error(data.message));else if(data.type==="audio"){try{finish(null,wave(data.samples,data.rate))}catch(e){finish(e)}}};
+  worker.onerror=e=>finish(Error("Local voice model could not load: "+(e.message||"browser blocked the model or worker")+". Import audio instead."));
+  worker.onmessage=({data})=>{if(data.type==="progress")status("Downloading local model: "+data.percent+"% (first use).");else if(data.type==="error")finish(Error(data.message));else if(data.type==="audio"){try{if(!data.samples?.some(x=>Number.isFinite(x)&&Math.abs(x)>.005))throw Error("Voice model returned silent audio.");finish(null,wave(data.samples,data.rate))}catch(e){finish(e)}}};
   worker.postMessage({text,speed});
  })}
  function el(tag,text){const e=document.createElement(tag);if(text)e.textContent=text;return e}
@@ -49,7 +49,7 @@ const SceneNarration=(()=>{
    });status("Add narration to each scene. Empty scenes use ambience only.");
   }catch(e){invalidate();status(e.message)}
  }
- function collect(){if(busy)throw Error("Finish or cancel voice generation first.");if(!rows.some(r=>r.clip))return [];if(signature!==key())throw Error("Prepare narration again after changing scene layout.");if(rows.reduce((n,r)=>n+(r.clip?.size||0),0)>24*1024*1024)throw Error("24 MB total audio limit exceeded.");return rows.map((r,i)=>({index:i,blob:r.clip,start:r.start,end:r.end})).filter(r=>r.blob)}
+ function collect(){if(busy)throw Error("Finish or cancel voice generation first.");if(rows.some(r=>r.input.value.trim()&&!r.clip))throw Error("Narration text has no audio. Generate its voice first or import audio.");if($("voice-required").checked&&(!rows.length||rows.some(r=>!r.clip)))throw Error("Narrated export requires audio for every scene. Prepare scenes and generate or import each voice.");if(!rows.some(r=>r.clip))return [];if(signature!==key())throw Error("Prepare narration again after changing scene layout.");if(rows.reduce((n,r)=>n+(r.clip?.size||0),0)>24*1024*1024)throw Error("24 MB total audio limit exceeded.");return rows.map((r,i)=>({index:i,blob:r.clip,start:r.start,end:r.end})).filter(r=>r.blob)}
  function lock(v){locked=v;sync()}
  function init(){$("voice-prepare").onclick=prepare;$("voice-cancel").onclick=stopWorker;for(const id of ["prompt","duration","style","orientation"])$(id).addEventListener("change",()=>{if(signature&&signature!==key())invalidate()});}
  return {init,collect,lock,fit,wave};

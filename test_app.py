@@ -208,5 +208,9 @@ class TestPreview(unittest.TestCase):
         health=json.loads(self.route("/api/health")[1])
         self.assertTrue(health["scene_narration_mixer"])
         self.assertFalse(health["tts_inference_verified"])
+    def test_narration_guard(self):
+        self.assertIn(b'id="voice-required"',self.route("/studio")[1])
+        self.assertIn(b"Narrated export requires audio",self.route("/narration.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["narration_required_guard"])
 if __name__ == "__main__":
     unittest.main()
