@@ -237,5 +237,8 @@ class TestPreview(unittest.TestCase):
         self.assertNotIn(b'$("style")',self.route("/demo-studio.js")[1])
         self.assertNotIn(b'$("style")',self.route("/narration.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["prompt_style_routing"])
+    def test_comedy_object_actions(self):
+        self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_object_actions"])
+        self.assertIn(b"function armTo",self.route("/comedy.js")[1])
 if __name__ == "__main__":
     unittest.main()

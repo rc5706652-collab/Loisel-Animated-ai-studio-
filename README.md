@@ -43,3 +43,5 @@ V0.18: deterministic delayed pose sampling for bounded secondary motion, anchore
 V0.19 comedy preview: separate original Canvas 2D character renderer, single student/office-style rig, persistent props and outfit, timed study/buzz/scroll/shock/fall/laugh/anger/confusion actions. Explicit scene boundaries, no subtitles, optional narration. Unsupported actions and explicit multi-character requests rejected. No external assets, GPU/API or model download. Existing heritage files unchanged. Browser export and visual quality require manual verification.
 
 V0.19.1: style dropdown and lengthy style instructions removed. Prompt-based deterministic routing to existing preview engines; unsupported explicit styles raise an actionable error. Narration and video export share automatic routing. No unrestricted style synthesis. Other studio controls preserved.
+
+V0.19.2: seated leg pose, book page turn and downward gaze, phone pickup and hand-local phone with swipe animation, timed clock insert before shock and fall. Clock shows elapsed hours in story time, no subtitles or narration added. Procedural interactions remain limited to the supported single-character rig.
