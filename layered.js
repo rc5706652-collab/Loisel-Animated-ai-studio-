@@ -63,8 +63,7 @@ const LayeredHeritage=(()=>{
    previousEnd=m.at+m.len;
   }
   if(!events.length&&p.gesture)events.push({kind:"point",actors:[0],overlap:false});
-  const groups=[];for(const event of events){if(event.overlap&&groups.length)groups.at(-1).push(event);else groups.push([event])}
-  return groups.flatMap((group,i)=>group.map(e=>({kind:e.kind,dir:e.dir??1,actors:e.actors,start:.06+.88*i/groups.length,end:.06+.88*(i+1)/groups.length})));
+  return ActionCore.sequence(events,{margin:.06});
  }
  function duelPlan(text,p){
   if(!/\b(?:fight(?:s|ing)?|duel(?:s|ing)?|spar(?:s|ring)?|attack(?:s|ing)?|strike(?:s|ing)?|clash(?:es|ing)?)\b/i.test(text))return null;
@@ -97,18 +96,11 @@ const LayeredHeritage=(()=>{
   let g=0,walk=0,tilt=0,travel=0,lean=0,guard=0,point=0,bob=0,energy=0,legSwing=.38,air=0,crouch=0,landing=0,tuck=0;
   for(const e of p.motion){
    if(!e.actors.includes(i))continue;
-   const z=clamp((q-e.start)/Math.max(.001,e.end-e.start)),active=q>=e.start&&q<=e.end;
-   const envelope=active?Math.sin(Math.PI*z)**2:0;
+   const {z,active,envelope}=ActionCore.sample(e,q);
    if(e.kind==="jump"){
     // Anticipation, a ballistic-shaped arc, and a short landing/recovery.
-    const seconds=Math.max(.01,(e.end-e.start)*duration),burst=Math.min(seconds,1.35);
-    const elapsed=(q-e.start)*duration,offset=(seconds-burst)*.18;
-    const k=clamp((elapsed-offset)/Math.max(.01,burst));
-    const prep=clamp(k/.20),flight=clamp((k-.20)/.56),recover=clamp((k-.76)/.24);
-    const lift=k>.20&&k<.76?4*flight*(1-flight):0;
-    const pre=k<.20?Math.sin(Math.PI*prep):0;
-    const land=k>=.76?Math.sin(Math.PI*recover):0;
-    travel+=(e.dir??1)*.085*ease(flight);
+    const {lift,pre,land,progress}=ActionCore.jump(e,q,duration);
+    travel+=(e.dir??1)*.085*progress;
     air=Math.max(air,96*lift);crouch=Math.max(crouch,12*pre+15*land);
     tuck=Math.max(tuck,lift);landing=Math.max(landing,land);
     energy=Math.max(energy,lift*.8+land*.9);
@@ -116,15 +108,12 @@ const LayeredHeritage=(()=>{
     g=Math.max(g,.62*lift);lean+=8*lift*(e.dir??1)-3*land;
     tilt-=5*lift;guard=Math.max(guard,.35*land);
    }else if(["run","lunge","dodge"].includes(e.kind)){
-    const seconds=Math.max(.01,(e.end-e.start)*duration),burst=Math.min(seconds,e.kind==="run"?1.6:.62);
-    const offset=(seconds-burst)*.22,elapsed=(q-e.start)*duration;
-    const k=clamp((elapsed-offset)/Math.max(.01,burst)),moving=elapsed>=offset&&elapsed<=offset+burst;
-    const a=moving?Math.sin(Math.PI*k)**2:0,dir=e.kind==="dodge"?-1:1;
+    const {k,moving,energy:a,stride,progress}=ActionCore.burst(e.kind,e,q,duration),dir=e.kind==="dodge"?-1:1;
     const distance=e.kind==="run"?.10:e.kind==="lunge"?.075:.07;
-    travel+=dir*distance*ease(k);
+    travel+=dir*distance*progress;
     if(moving){
      energy=Math.max(energy,a);
-     if(e.kind==="run"){const stride=Math.sin(k*Math.PI*2*Math.max(1,Math.round(burst*3)));walk+=stride*Math.sin(Math.PI*k);legSwing=.38+.32*a;bob+=12*Math.abs(stride)*a;lean+=12*a;tilt-=5*a;}
+     if(e.kind==="run"){walk+=stride*Math.sin(Math.PI*k);legSwing=.38+.32*a;bob+=12*Math.abs(stride)*a;lean+=12*a;tilt-=5*a;}
      else if(e.kind==="lunge"){walk+=.85*a;legSwing=.38+.26*a;g=Math.max(g,.83*a);lean+=15*a;tilt-=5*a;bob+=4*a;}
      else{walk-=.75*a;legSwing=.38+.22*a;guard=Math.max(guard,.85*a);lean-=12*a;tilt-=8*a;bob+=5*a;}
     }

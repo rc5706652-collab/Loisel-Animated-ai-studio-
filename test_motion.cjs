@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const root=__dirname;
-const src=["layered.js","puppet.js","engine.js"].map(p=>fs.readFileSync(path.join(root,p),"utf8")).join("\n");
+const src=["action-core.js","layered.js","puppet.js","engine.js"].map(p=>fs.readFileSync(path.join(root,p),"utf8")).join("\n");
 const {compileScenes,LayeredHeritage:L,frameDimensions}=vm.runInNewContext(src+"\n;({compileScenes,LayeredHeritage,frameDimensions})");
 const prompt="A queen and a warrior stand on a battlefield. The queen raises her hand. The warrior bows. Then the warrior steps backward and takes a defensive stance.";
 const p=compileScenes(prompt,8,"layered","Portrait")[0].blueprint.puppet;

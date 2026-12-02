@@ -49,3 +49,5 @@ V0.19.2: seated leg pose, book page turn and downward gaze, phone pickup and han
 V0.20: corrected outdated UI assertions after dropdown removal; stronger seated book interaction, scroll-driven reel changes, weighted clock/reaction/fall beats, persistent elapsed time. Procedural artwork and single-character limits remain.
 
 V0.20.1: parse explicit scene headings separately from global style preambles, recognize Markdown headings and parenthesized time ranges, ignore standalone direction lines, recognize ordinary book-reading and reel-swiping language, allow seated idle pose. Still rejects unsupported actions rather than silently rendering unrelated motions.
+
+V0.21: shared normalized actor-tagged action timeline, parallel groups, weighted beats, deterministic sampling, run bursts and jump phases. Heritage and comedy adapters call ActionCore; comedy adds walking, running and jumping. Object interactions, parsing and artwork remain style-specific. No universal rig retargeting or new model downloads.

@@ -245,5 +245,11 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_prompt_parser"])
         self.assertIn(b"stripDirections",self.route("/comedy.js")[1])
         self.assertNotIn(b'id="style"',self.route("/studio")[1])
+    def test_shared_action_engine(self):
+        self.assertIn(b'/action-core.js',self.route("/studio")[1])
+        self.assertIn(b'function sequence',self.route("/action-core.js")[1])
+        self.assertIn(b'ActionCore.jump',self.route("/layered.js")[1])
+        self.assertIn(b'ActionCore.jump',self.route("/comedy.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["shared_action_engine"])
 if __name__ == "__main__":
     unittest.main()

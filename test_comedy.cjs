@@ -1,5 +1,5 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
-const src=["comedy.js","engine.js"].map(p=>fs.readFileSync(path.join(__dirname,p),"utf8")).join("\n");
+const src=["action-core.js","comedy.js","engine.js"].map(p=>fs.readFileSync(path.join(__dirname,p),"utf8")).join("\n");
 const {compileScenes,Comedy2D,render,frameDimensions}=vm.runInNewContext(src+"\n;({compileScenes,Comedy2D,render,frameDimensions})");
 const scenes=compileScenes("Scene 1: A college student wears blue and opens his textbook in a study room. A laptop sits on the desk.\nScene 2: His phone vibrates. His eyes widen.\nScene 3: He scrolls through memes.\nScene 4: He realizes three hours have passed and falls off his chair.",24,"comedy");
 assert.equal(scenes.length,4);assert.equal(scenes[3].end,24);assert(scenes[3].blueprint.comedy.props.laptop);assert(scenes[3].blueprint.comedy.props.phone);assert.equal(scenes[3].blueprint.comedy.elapsed,3);

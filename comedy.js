@@ -18,7 +18,7 @@ const Comedy2D=(()=>{
    if(/\b(?:classroom|college classroom)\b/.test(s))setting="classroom";else if(/\b(?:bedroom|study room|room|home)\b/.test(s))setting="room";else if(/\b(?:office|workplace)\b/.test(s))setting="office";
    for(const [key,re] of Object.entries({book:/\b(?:book|textbook|study|studying)\b/,laptop:/\b(?:laptop|computer)\b/,phone:/\b(?:phone|mobile|scroll|scrolling|memes?)\b/,chair:/\b(?:chair|desk|student|study|office|seated)\b/}))if(re.test(s))props[key]=true;
    const hue=s.match(/\b(?:wears?|wearing|shirt is)\s+(?:a\s+)?(blue|green|red|yellow)\b/);if(hue)color=hue[1];
-   const actions=[];
+   const movement=[...s.matchAll(/\b(?:walk(?:s|ed|ing)?|run(?:s|ning)?|ran|sprint(?:s|ed|ing)?|jump(?:s|ed|ing)?|leap(?:s|ed|ing)?|leapt)(?:\s+(?:forward|upward|up|backward|backwards|back))?\b/g)].map(m=>({kind:/^(?:jump|leap)/.test(m[0])?"jump":/^(?:run|ran|sprint)/.test(m[0])?"run":"advance",dir:/\bback(?:ward[s]?)?\b/.test(m[0])?-1:/\b(?:up|upward)\b/.test(m[0])?0:1}));const actions=movement.map(e=>e.kind);
    if(/\b(?:study|studies|studying|reads?|reading|read|turns? (?:a |the )?pages?|page turning|revises?|revision)\b/.test(s)||/\b(?:book|textbook|notebook)\b/.test(s)&&/\b(?:opens?|opening|sits?|sitting|seated|looks? down|holds?|holding)\b/.test(s))actions.push("study");
    if(/\b(?:vibrates?|buzz(?:es|ing)?|notification|rings?)\b/.test(s))actions.push("buzz");
    if(/\b(?:picks? up|picking up|grabs?|reaches? for)\b/.test(s)&&/\b(?:phone|mobile)\b/.test(s)||actions.includes("buzz"))actions.push("pickup");
@@ -35,18 +35,17 @@ const Comedy2D=(()=>{
    if(actions.includes("fall")||actions.includes("study"))props.chair=true;
    if(actions.includes("study"))props.book=true;
    if(actions.some(x=>["buzz","pickup","scroll"].includes(x)))props.phone=true;
+   const timeline=ActionCore.sequence(actions.map((kind,i)=>({kind,actors:[0],weight:({clock:1.15,shock:1.05,fall:1.2,buzz:.85,pickup:1.15}[kind]||1),dir:movement[i]?.dir??1})),{weighted:true});
    const startsHolding=holding;if(actions.some(x=>["pickup","scroll"].includes(x)))holding=true;if(actions.includes("fall"))holding=false;
    const start=i*duration/parts.length,end=(i+1)*duration/parts.length;
-   return {start,end,blueprint:{style:"comedy",duration:end-start,comedy:{setting,props:{...props},color,actions,startsHolding,elapsedBefore:beforeElapsed,elapsed:elapsedHours||null}}};
+   return {start,end,blueprint:{style:"comedy",duration:end-start,comedy:{setting,props:{...props},color,actions,timeline,startsHolding,elapsedBefore:beforeElapsed,elapsed:elapsedHours||null}}};
   });
  }
  function pose(b,t){
-  const q=clamp(t/Math.max(.01,b.duration)),a=b.comedy.actions,n=a.length;
-  const weights=a.map(k=>({clock:1.15,shock:1.05,fall:1.2,buzz:.85,pickup:1.15}[k]||1)),total=weights.reduce((x,y)=>x+y,0);
-  let idx=0,offset=q*total;while(idx<n-1&&offset>=weights[idx]){offset-=weights[idx];idx++}
-  const z=clamp(offset/weights[idx]),kind=a[idx],e=pulse(z,.12,.88),hit=pulse(z,.26,.55),after=ease((z-.38)/.37);
+  const q=clamp(t/Math.max(.01,b.duration)),a=b.comedy.actions,{index:idx,event,z}=ActionCore.current(b.comedy.timeline,q),kind=event.kind,e=pulse(z,.12,.88),hit=pulse(z,.26,.55),after=ease((z-.38)/.37);
   let eyes=1,mouth="smile",tilt=0,sx=1,sy=1,drop=0,arm=0,shake=0,zoom=1,phone=0,blink=0;
-  const prior=a.slice(0,idx),elapsedShown=kind==="clock"||prior.includes("clock")?b.comedy.elapsed||0:b.comedy.elapsedBefore||0,held=b.comedy.startsHolding||prior.some(x=>["pickup","scroll"].includes(x));let grip=held?1:0,read=0,turn=0,swipe=0,clock=0,gazeX=3,gazeY=0;
+  const prior=a.slice(0,idx),elapsedShown=kind==="clock"||prior.includes("clock")?b.comedy.elapsed||0:b.comedy.elapsedBefore||0,held=b.comedy.startsHolding||prior.some(x=>["pickup","scroll"].includes(x));let grip=held?1:0,read=0,turn=0,swipe=0,clock=0,gazeX=3,gazeY=0,travel=0,stride=0,lift=0,locomotion=false;
+  for(const ev of b.comedy.timeline){if(q<ev.start)continue;const sample=ActionCore.sample(ev,q);if(ev.kind==="advance"){travel+=78*ev.dir*ease(sample.z);if(ev===event){stride=Math.sin(sample.z*Math.PI*4)*Math.sin(Math.PI*sample.z);locomotion=true;}}else if(ev.kind==="run"){const r=ActionCore.burst("run",ev,q,b.duration);travel+=95*ev.dir*r.progress;if(ev===event){stride=r.stride*Math.sin(Math.PI*r.k);tilt=.14*r.energy*ev.dir;locomotion=true;}}else if(ev.kind==="jump"){const j=ActionCore.jump(ev,q,b.duration);travel+=65*ev.dir*j.progress;if(ev===event){lift=82*j.lift;sy=1-.13*j.pre-.16*j.land;stride=.7*j.lift;locomotion=true;}}}travel=clamp(travel,-100,100);
   if(kind==="idle"){mouth="flat";blink=pulse((t*.8)%1,.84,.99);}
   if(kind==="study"){mouth="flat";read=1;turn=pulse((t*.72)%1,.28,.90);gazeX=5;gazeY=7;tilt=.10;grip=0;}
   if(kind==="buzz"){gazeX=8;gazeY=5;phone=pulse(z,.12,.75)*Math.sin(t*48);eyes=1+.55*e;mouth=e>.25?"o":"flat";zoom=1+.12*hit;tilt=-.08*e;}
@@ -59,7 +58,7 @@ const Comedy2D=(()=>{
   if(kind==="laugh"){eyes=.65;mouth="laugh";sy=1+.055*Math.sin(t*15)*e;tilt=.06*Math.sin(t*13)*e;arm=.25*e;}
   if(kind==="angry"){eyes=.8;mouth="angry";shake=.45*e;tilt=-.04*e;arm=.55*e;}
   if(kind==="confused"){eyes=.85;mouth="flat";tilt=.16*e;arm=.3*e;}
-  return {kind,z,eyes,mouth,tilt,sx,sy,drop,arm,shake,zoom,phone,blink,grip,read,turn,swipe,clock,gazeX,gazeY,elapsedShown};
+  return {kind,z,eyes,mouth,tilt,sx,sy,drop,arm,shake,zoom,phone,blink,grip,read,turn,swipe,clock,gazeX,gazeY,elapsedShown,travel,stride,lift,locomotion};
  }
  function draw(ctx,w,h,b,t){
   const p=pose(b,t),c=b.comedy,ink="#252538",paper="#fff8e9",skin="#ffc49a",shirt={blue:"#6b9ded",green:"#8cbd76",red:"#ea7775",yellow:"#f5ca55"}[c.color],u=Math.min(w/480,h/430);
@@ -77,13 +76,13 @@ const Comedy2D=(()=>{
   oval(0,145,110,12,"#b28d7755",false);
   if(c.props.chair){ctx.save();ctx.translate(-33,60);ctx.rotate(p.kind==="fall"?p.tilt*.34:0);rect(-40,-70,65,98,12,"#e2a461");rect(-45,-2,90,18,5,"#b87d4e");line(-30,16,-41,86,6);line(30,16,40,86,6);ctx.restore()}
   // Cartoon character: continuous pose transforms, original drawn face and limbs.
-  ctx.save();ctx.translate(-27+(p.kind==="fall"?-62*ease((p.z-.38)/.37):0),p.drop);ctx.rotate(p.tilt);ctx.scale(p.sx,p.sy);
-  if(c.props.chair){line(-21,49,-1,64,15,ink);line(-1,64,-7,110,15,ink);line(23,49,62,65,15,ink);line(62,65,55,110,15,ink);oval(0,115,20,9,"#454659");oval(62,115,20,9,"#454659");}else{line(-21,49,-35,98,15,ink);line(23,49,48,95,15,ink);oval(-39,103,20,9,"#454659");oval(54,102,20,9,"#454659");}
+  ctx.save();ctx.translate(-27+p.travel+(p.kind==="fall"?-62*ease((p.z-.38)/.37):0),p.drop-p.lift);ctx.rotate(p.tilt);ctx.scale(p.sx,p.sy);
+  if(c.props.chair&&!p.locomotion){line(-21,49,-1,64,15,ink);line(-1,64,-7,110,15,ink);line(23,49,62,65,15,ink);line(62,65,55,110,15,ink);oval(0,115,20,9,"#454659");oval(62,115,20,9,"#454659");}else{const a=32*p.stride;line(-21,49,-35+a,98-Math.max(0,a)*.28,15,ink);line(23,49,48-a,95-Math.max(0,-a)*.28,15,ink);oval(-39+a,103-Math.max(0,a)*.28,20,9,"#454659");oval(54-a,102-Math.max(0,-a)*.28,20,9,"#454659");}
   rect(-43,-39,86,101,26,shirt);
   // Book and phone positions are in the same local transform as the hands.
   function armTo(sx,sy,ex,ey,hx,hy){line(sx,sy,ex,ey,14,ink);line(ex,ey,hx,hy,14,ink);line(sx,sy,ex,ey,8,shirt);line(ex,ey,hx,hy,8,shirt);oval(hx,hy,8,9,skin);}
   const grip=p.grip,px=109+(56-109)*grip,py=15+(-15-15)*grip;
-  let hx=74-p.arm*14,hy=24-p.arm*39;
+  let hx=74-p.arm*14+p.stride*20,hy=24-p.arm*39-p.stride*15;
   if(p.read){hx=89;hy=-3-p.turn*20;}
   if(grip>0||p.kind==="pickup"){hx=px-8;hy=py+13;}
   armTo(37,-14,51,22,hx,hy);
