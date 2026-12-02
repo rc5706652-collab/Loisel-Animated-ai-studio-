@@ -52,3 +52,24 @@ assert.equal(sage.motion[0].actors[0],0);
 assert.notEqual(duel.roles[0].color,duel.roles[1].color);
 assert.equal(L.recolor('<path fill="#c4a052" stroke="#49302a"/>',"blue"),'<path fill="#527c94" stroke="#49302a"/>');
 console.log("Cast and prop tests passed.");
+
+const fast=compileScenes("A warrior and a messenger stand in a forest. The warrior runs forward. The warrior lunges. The warrior dodges backward. The messenger reacts.",8,"layered","Portrait")[0].blueprint.puppet;
+assert.deepEqual(Array.from(fast.motion,e=>e.kind),["run","lunge","dodge","react"]);
+assert.deepEqual(Array.from(fast.motion,e=>Array.from(e.actors)),[[0],[0],[0],[1]]);
+function peak(event){let seconds=(event.end-event.start)*8,burst=Math.min(seconds,event.kind==="run"?1.6:.62);return event.start*8+(seconds-burst)*.22+burst*.5;}
+assert(L.pose(fast,0,peak(fast.motion[0]),8).lean>10);
+assert(L.pose(fast,0,peak(fast.motion[1]),8).g>.8);
+assert(L.pose(fast,0,peak(fast.motion[2]),8).guard>.8);
+assert.equal(L.pose(fast,1,peak(fast.motion[0]),8).energy,0);
+const quick=compileScenes("Two warriors spar quickly on a battlefield.",8,"layered")[0].blueprint.puppet;
+assert(quick.duel.fast);
+assert(L.pose(quick,0,8*.365,8).lean>12);
+assert.throws(()=>compileScenes("A queen runs forward in a palace.",8,"layered"),/Running currently/);
+for(const orientation of ["Portrait","Landscape"]){
+ const d=frameDimensions({short:540},orientation,true),layout=L.layout(d.width,d.height,2);
+ for(let t=0;t<=8;t+=.01)for(let i=0;i<2;i++){
+  const m=L.pose(fast,i,t,8),x=layout.xs[i]+m.face*d.width*m.travel;
+  assert(Object.values(m).every(Number.isFinite));assert(x>d.width*.12&&x<d.width*.88);
+ }
+}
+console.log("Fast movement tests passed.");

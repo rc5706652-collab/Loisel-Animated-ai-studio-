@@ -37,7 +37,7 @@ const LayeredHeritage=(()=>{
  }
  /* A bounded, deterministic action timeline for the approved royal rigs. */
  function motionPlan(text,p){
-  const rules=[["retreat",/\b(?:step(?:s|ped|ping)?\s+(?:back(?:ward[s]?)?|away)|retreat(?:s|ed|ing)?|recoil(?:s|ed|ing)?|dodg(?:e|es|ed|ing))\b/gi],["advance",/\b(?:step(?:s|ped|ping)?\s+(?:forward|closer)|approach(?:es|ed|ing)?|walk(?:s|ed|ing)?(?:\s+forward)?|advanc(?:e|es|ed|ing))\b/gi],["bow",/\b(?:bow(?:s|ed|ing)?|nod(?:s|ded|ding)?|lower(?:s|ed|ing)?\s+(?:(?:his|her|their|the)\s+)?head)\b/gi],["guard",/\b(?:defensive\s+(?:pose|stance)|block(?:s|ed|ing)?|guard(?:s|ed|ing)?|defend(?:s|ed|ing)?)\b/gi],["raise",/\b(?:rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?)\s+(?:(?:his|her|their|the)\s+)?(?:(?:right|left)\s+)?(?:hand|arm)s?\b/gi],["point",/\b(?:point(?:s|ed|ing)?|gestur(?:e|es|ed|ing)|speak(?:s|ing)?|talk(?:s|ed|ing)?|bless(?:es|ed|ing)?|curs(?:e|es|ed|ing))\b/gi],["react",/\b(?:react(?:s|ed|ing)?|startl(?:e|es|ed|ing)|flinch(?:es|ed|ing)?)\b/gi]];
+  const rules=[["run",/\b(?:run(?:s|ning)?|ran|sprint(?:s|ed|ing)?|rush(?:es|ed|ing)?|dash(?:es|ed|ing)?)(?:\s+(?:forward|closer))?\b/gi],["lunge",/\b(?:lung(?:e|es|ed|ing))(?:\s+forward)?\b/gi],["dodge",/\b(?:dodg(?:e|es|ed|ing)|sidestep(?:s|ped|ping)?)(?:\s+(?:backwards?|away|back))?\b/gi],["retreat",/\b(?:step(?:s|ped|ping)?\s+(?:back(?:ward[s]?)?|away)|retreat(?:s|ed|ing)?|recoil(?:s|ed|ing)?)\b/gi],["advance",/\b(?:step(?:s|ped|ping)?\s+(?:forward|closer)|approach(?:es|ed|ing)?|walk(?:s|ed|ing)?(?:\s+forward)?|advanc(?:e|es|ed|ing))\b/gi],["bow",/\b(?:bow(?:s|ed|ing)?|nod(?:s|ded|ding)?|lower(?:s|ed|ing)?\s+(?:(?:his|her|their|the)\s+)?head)\b/gi],["guard",/\b(?:defensive\s+(?:pose|stance)|block(?:s|ed|ing)?|guard(?:s|ed|ing)?|defend(?:s|ed|ing)?)\b/gi],["raise",/\b(?:rais(?:e|es|ed|ing)|lift(?:s|ed|ing)?)\s+(?:(?:his|her|their|the)\s+)?(?:(?:right|left)\s+)?(?:hand|arm)s?\b/gi],["point",/\b(?:point(?:s|ed|ing)?|gestur(?:e|es|ed|ing)|speak(?:s|ing)?|talk(?:s|ed|ing)?|bless(?:es|ed|ing)?|curs(?:e|es|ed|ing))\b/gi],["react",/\b(?:react(?:s|ed|ing)?|startl(?:e|es|ed|ing)|flinch(?:es|ed|ing)?)\b/gi]];
   const matches=[];
   for(const [kind,re] of rules)for(const m of text.matchAll(re))matches.push({kind,at:m.index,len:m[0].length});
   matches.sort((a,b)=>a.at-b.at||b.len-a.len);
@@ -70,20 +70,20 @@ const LayeredHeritage=(()=>{
   if(!/\b(?:fight(?:s|ing)?|duel(?:s|ing)?|spar(?:s|ring)?|attack(?:s|ing)?|strike(?:s|ing)?|clash(?:es|ing)?)\b/i.test(text))return null;
   if(p.roles.length!==2||!p.roles.every(r=>r.role==="warrior"||r.role==="royal"))throw Error("The current duel mode supports exactly two royal warriors or kings.");
   if(/\b(?:swords?|shields?|spears?|bows?|arrows?|knives|axes|weapons?|daggers?)\b/i.test(text))throw Error("Weapon artwork is not supported in this version. Try an unarmed sparring scene.");
-  return {kind:"sparring",beats:[{name:"approach",start:0,end:.25},{name:"first_exchange",start:.25,end:.48},{name:"reset",start:.48,end:.56},{name:"counter_exchange",start:.56,end:.79},{name:"separate",start:.79,end:1}]};
+  return {kind:"sparring",fast:/\b(?:fast|faster|quick|quickly|rapid|rapidly|intense|heavy|energetic)\b/i.test(text),beats:[{name:"approach",start:0,end:.25},{name:"first_exchange",start:.25,end:.48},{name:"reset",start:.48,end:.56},{name:"counter_exchange",start:.56,end:.79},{name:"separate",start:.79,end:1}]};
  }
  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
  const ease=x=>{x=clamp(x);return x*x*(3-2*x)};
- function duelPose(i,t,duration){
+ function duelPose(i,t,duration,fast=false){
   const q=clamp(t/Math.max(.01,duration)),face=i===0?1:-1;
   const local=(a,b)=>clamp((q-a)/(b-a));
   const pulse=(a,b)=>Math.sin(Math.PI*local(a,b))**2;
-  const first=pulse(.25,.48),second=pulse(.56,.79);
+  const first=fast?pulse(.29,.44):pulse(.25,.48),second=fast?pulse(.60,.75):pulse(.56,.79);
   const attack=i===0?first:second,block=i===0?second:first;
   const approach=ease(local(0,.25)),separate=ease(local(.79,1));
   const travel=.52*approach*(1-separate)+.10*attack-.04*block;
   const step=Math.sin(4*Math.PI*local(0,.25))*pulse(0,.25)-Math.sin(4*Math.PI*local(.79,1))*pulse(.79,1);
-  return {q,face,travel:0,g:attack*.94,walk:clamp(step+.35*attack-.25*block,-1,1),tilt:attack*-5+block*8,lean:attack*7-block*6,guard:block,point:attack*.25,bob:Math.abs(step)*4,duelTravel:travel,attack,block};
+  return {q,face,travel:0,g:attack*.94,walk:clamp(step+.35*attack-.25*block,-1,1),tilt:attack*-5+block*8,lean:attack*(fast?13:7)-block*(fast?10:6),guard:block,point:attack*.25,bob:Math.abs(step)*(fast?9:4),duelTravel:travel,attack,block,energy:fast?Math.max(attack,block):0,legSwing:fast?.55:.38};
  }
  function duelPositions(L,w,poses){
   const mid=(L.xs[0]+L.xs[1])/2,baseGap=L.xs[1]-L.xs[0];
@@ -91,15 +91,28 @@ const LayeredHeritage=(()=>{
   return poses.map((m,i)=>mid+(i===0?-1:1)*(baseGap/2-(baseGap-minimum)*clamp(m.duelTravel/.62)/2));
  }
  function pose(p,i,t,duration){
-  if(p.duel)return duelPose(i,t,duration);
+  if(p.duel)return duelPose(i,t,duration,p.duel.fast);
   const q=clamp(t/Math.max(.01,duration)),face=i===0?1:-1;
   if(!p.motion){const g=p.gesture?Math.sin(Math.PI*q)**2*(i===0?1:.38):0,walk=p.walking?Math.sin(t*5.5+i*.7)*Math.min(1,Math.max(0,(1-q)*6)):0;return {g,walk,q,tilt:g*(i===0?-3:3),face,travel:p.walking?.035*(q-1):0,lean:0,guard:0,point:0,bob:0}}
-  let g=0,walk=0,tilt=0,travel=0,lean=0,guard=0,point=0,bob=0;
+  let g=0,walk=0,tilt=0,travel=0,lean=0,guard=0,point=0,bob=0,energy=0,legSwing=.38;
   for(const e of p.motion){
    if(!e.actors.includes(i))continue;
    const z=clamp((q-e.start)/Math.max(.001,e.end-e.start)),active=q>=e.start&&q<=e.end;
    const envelope=active?Math.sin(Math.PI*z)**2:0;
-   if(e.kind==="advance"||e.kind==="retreat"){
+   if(["run","lunge","dodge"].includes(e.kind)){
+    const seconds=Math.max(.01,(e.end-e.start)*duration),burst=Math.min(seconds,e.kind==="run"?1.6:.62);
+    const offset=(seconds-burst)*.22,elapsed=(q-e.start)*duration;
+    const k=clamp((elapsed-offset)/Math.max(.01,burst)),moving=elapsed>=offset&&elapsed<=offset+burst;
+    const a=moving?Math.sin(Math.PI*k)**2:0,dir=e.kind==="dodge"?-1:1;
+    const distance=e.kind==="run"?.10:e.kind==="lunge"?.075:.07;
+    travel+=dir*distance*ease(k);
+    if(moving){
+     energy=Math.max(energy,a);
+     if(e.kind==="run"){const stride=Math.sin(k*Math.PI*2*Math.max(1,Math.round(burst*3)));walk+=stride*Math.sin(Math.PI*k);legSwing=.38+.32*a;bob+=12*Math.abs(stride)*a;lean+=12*a;tilt-=5*a;}
+     else if(e.kind==="lunge"){walk+=.85*a;legSwing=.38+.26*a;g=Math.max(g,.83*a);lean+=15*a;tilt-=5*a;bob+=4*a;}
+     else{walk-=.75*a;legSwing=.38+.22*a;guard=Math.max(guard,.85*a);lean-=12*a;tilt-=8*a;bob+=5*a;}
+    }
+   }else if(e.kind==="advance"||e.kind==="retreat"){
     const dir=e.kind==="advance"?1:-1;
     travel+=dir*.055*ease(z);
     if(active){walk+=dir*Math.sin(z*Math.PI*4)*Math.sin(Math.PI*z);bob+=Math.abs(Math.sin(z*Math.PI*4))*envelope*5;lean+=dir*2.5*envelope;}
@@ -109,7 +122,7 @@ const LayeredHeritage=(()=>{
    else if(e.kind==="guard"){guard=Math.max(guard,envelope);g=Math.max(g,.65*envelope);lean-=4*envelope;tilt-=4*envelope}
    else if(e.kind==="react"){tilt-=10*envelope;lean-=5*envelope;guard=Math.max(guard,.45*envelope)}
   }
-  return {g:clamp(g),walk:clamp(walk,-1,1),q,tilt:clamp(tilt,-14,24),face,travel:clamp(travel,-.065,.065),lean:clamp(lean,-6,7),guard:clamp(guard),point:clamp(point),bob:Math.min(5,bob)};
+  return {g:clamp(g),walk:clamp(walk,-1,1),q,tilt:clamp(tilt,-14,24),face,travel:clamp(travel,p.roles.length===3?-.055:-.115,p.roles.length===3?.055:.115),lean:clamp(lean,-13,16),guard:clamp(guard),point:clamp(point),bob:Math.min(14,bob),energy,legSwing};
  }
  function draw(ctx,w,h,b,t){if(!atlas)throw Error('Artwork not loaded.');const p=b.puppet,L=layout(w,h,p.roles.length),{wide,scale,foot,horizon,xs}=L,u=Math.min(w,h),q=Math.min(1,t/Math.max(.01,b.duration));
  const rnd=i=>{let z=Math.imul((i+1)^(b.seed||144),1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
@@ -156,7 +169,8 @@ const LayeredHeritage=(()=>{
  }
  const poses=p.roles.map((_,i)=>pose(p,i,t,b.duration));const positions=p.duel?duelPositions(L,w,poses):poses.map((m,i)=>xs[i]+m.face*w*m.travel);
  for(let i=0;i<p.roles.length;i++){const role=p.roles[i],kind=role.kind||characterKind(role),key=kind==='queen'?'queen':'warrior',color=role.color||'original',m=poses[i];const x=positions[i];ell(x,foot+5,64*scale,8*scale,'#36252277');ctx.save();ctx.translate(x,foot-(Math.abs(m.walk)*4+m.bob)*scale);ctx.scale(scale*m.face,scale);ctx.translate(0,-94);ctx.rotate(m.lean*Math.PI/180);ctx.translate(0,94);
- for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((front?(p.duel?-15-82*m.attack-42*m.block:-9-(queen?74:68)*m.g-12*m.point+10*m.walk):14-8*m.walk-46*m.guard)*Math.PI/180);sprite(key+'_upper',color);ctx.translate(0,55);ctx.rotate((front?(p.duel?-32+27*m.attack-50*m.block:-12-30*m.g+15*m.point-32*m.guard):-7-45*m.guard)*Math.PI/180);sprite(key+'_fore',color);if(front&&role.prop&&!p.duel)heldProp(role.prop);ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate(m.tilt*Math.PI/180);if(kind==='sage'||kind==='messenger')supportingHead(kind,color);else sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head',color);ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+.38*m.walk));sprite('warrior_leg',color);ctx.restore()}else sprite(layer,color)}ctx.restore()}
+ for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((front?(p.duel?-15-82*m.attack-42*m.block:-9-(queen?74:68)*m.g-12*m.point+(10+22*(m.energy||0))*m.walk):14-(8+22*(m.energy||0))*m.walk-46*m.guard)*Math.PI/180);sprite(key+'_upper',color);ctx.translate(0,55);ctx.rotate((front?(p.duel?-32+27*m.attack-50*m.block:-12-30*m.g+15*m.point-32*m.guard):-7-45*m.guard)*Math.PI/180);sprite(key+'_fore',color);if(front&&role.prop&&!p.duel)heldProp(role.prop);ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate(m.tilt*Math.PI/180);if(kind==='sage'||kind==='messenger')supportingHead(kind,color);else sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head',color);ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+(m.legSwing||.38)*m.walk));sprite('warrior_leg',color);ctx.restore()}else sprite(layer,color)}ctx.restore()}
+ for(let i=0;i<poses.length;i++){const m=poses[i],power=m.energy||0;if(power>.15){for(let k=0;k<9;k++){const dx=(8+k*7)*scale*power,dy=(3+(k%3)*4)*scale*power;ell(positions[i]-m.face*dx,foot-dy,Math.max(.5,(5-k*.35)*scale*power),Math.max(.5,2*scale*power),"#e5c49a66")}}}
  if(p.duel){const intensity=Math.max(...poses.map(m=>m.attack||0));if(intensity>.4){const x=(positions[0]+positions[1])/2,y=foot-25*scale;for(let k=0;k<8;k++){const a=k*Math.PI/7;ell(x+Math.cos(a)*intensity*36*scale,y-Math.sin(a)*intensity*18*scale,Math.max(.5,3*scale),Math.max(.5,1.5*scale),'#d9b78c66')}}}
  for(let i=0;i<48;i++){const x=rnd(i+300)*w+5*Math.sin(t+i),y=h*((rnd(i+400)-t*.018+4)%1),r=(.7+1.5*rnd(i+500))*Math.max(1,scale);ell(x,y,r,r*.85,'#f5dfad99')}
  ctx.restore();const v=ctx.createRadialGradient(w*.5,h*.56,u*.28,w*.5,h*.56,Math.max(w,h)*.7);v.addColorStop(0,'#1f172100');v.addColorStop(1,'#20171f77');ctx.fillStyle=v;ctx.fillRect(0,0,w,h);
