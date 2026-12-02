@@ -95,3 +95,29 @@ assert.throws(()=>compileScenes("A queen jumps forward in a palace.",8,"layered"
 assert.throws(()=>compileScenes("Two warriors spar and jump.",8,"layered"),/aerial combat/);
 assert.throws(()=>compileScenes("A warrior flies in a forest.",8,"layered"),/not flying/);
 console.log("Jump and landing tests passed.");
+
+const cameraRun=compileScenes("A warrior runs forward in a forest.\nCamera: tracking shot.",8,"layered")[0].blueprint.puppet;
+assert(cameraRun.camera.track);
+const cameraClose=compileScenes("A queen and a sage stand in a palace. The sage raises his hand.\nCamera: dramatic close-up of the sage.",8,"layered")[0].blueprint.puppet;
+assert(cameraClose.camera.close);assert.equal(cameraClose.camera.target,1);assert.equal(cameraClose.motion.length,1);assert.equal(cameraClose.roles.length,2);
+const pull=compileScenes("A warrior stands in a forest.\nCamera: slow zoom out.",8,"layered")[0].blueprint.puppet;
+const push=compileScenes("A warrior stands in a forest.\nCamera: slow zoom in.",8,"layered")[0].blueprint.puppet;
+const still=compileScenes("A warrior stands in a forest.\nCamera: static camera.",8,"layered")[0].blueprint.puppet;
+const stable=compileScenes("A warrior jumps forward in a forest.\nCamera: no camera shake.",8,"layered")[0].blueprint.puppet;
+const impactJump=compileScenes("A warrior jumps upward in a forest.",8,"layered")[0].blueprint.puppet;
+for(const orientation of ["Portrait","Landscape"]){
+ const d=frameDimensions({short:540},orientation,true),w=d.width,h=d.height,layout=p=>L.layout(w,h,p.roles.length),cam=(p,t)=>L.cameraAt(p,layout(p),w,h,t,8);
+ assert(cam(cameraRun,8).x>cam(cameraRun,0).x);
+ assert(cam(cameraClose,8).zoom>cam(cameraClose,0).zoom);
+ assert(cam(cameraClose,8).x>w/2);
+ assert(cam(pull,0).zoom>cam(pull,8).zoom);assert(cam(push,0).zoom<cam(push,8).zoom);
+ assert.equal(cam(still,0).zoom,1);assert.equal(cam(still,8).zoom,1);
+ let maxImpact=0;
+ for(const p of [cameraRun,cameraClose,pull,push,still,stable,impactJump,quick]){
+  let last=null;
+  for(let k=0;k<=800;k++){const m=cam(p,k/100);assert(Object.values(m).every(Number.isFinite));assert(m.zoom>=1&&m.zoom<=3.8);assert(m.x-w/(2*m.zoom)>=-1e-6&&m.x+w/(2*m.zoom)<=w+1e-6);assert(m.y-h/(2*m.zoom)>=-1e-6&&m.y+h/(2*m.zoom)<=h+1e-6);if(p===stable)assert.equal(m.impact,0);if(p===impactJump)maxImpact=Math.max(maxImpact,m.impact);if(last&&p===cameraRun)assert(Math.abs(m.x-last.x)<w*.02);last=m;
+  }
+ }
+ assert(maxImpact>.9);assert.equal(cam(impactJump,8).impact,0);
+}
+console.log("Cinematic camera tests passed.");

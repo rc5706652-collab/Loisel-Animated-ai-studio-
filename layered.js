@@ -140,6 +140,43 @@ const LayeredHeritage=(()=>{
   }
   return {g:clamp(g),walk:clamp(walk,-1,1),q,tilt:clamp(tilt,-14,24),face,travel:clamp(travel,p.roles.length===3?-.055:-.115,p.roles.length===3?.055:.115),lean:clamp(lean,-13,16),guard:clamp(guard),point:clamp(point),bob:Math.min(14,bob),energy,legSwing,air,crouch,landing,tuck};
  }
+ // Deterministic camera: time-based, independent of frame rate or render order.
+ function cameraPlan(text,p){
+  const close=/\b(?:close[- ]?up|close shot)\b/i.test(text),out=/\b(?:zoom[- ]out|pull[- ]back)\b/i.test(text),inside=/\b(?:zoom[- ]in|push[- ]in)\b/i.test(text);
+  const track=/\b(?:camera track(?:s|ing)?|tracking shot|camera follows?|smooth pan|follow shot)\b/i.test(text)||p.motion.some(e=>["run","jump"].includes(e.kind));
+  const targetText=text.match(/\b(?:close[- ]?up (?:of|on)|camera (?:follows?|tracks?)|focus on)\s+(?:the\s+)?(?:(first|second|third)\s+)?(queen|princess|king|prince|warrior|soldier|messenger|sage|hermit|priest)\b/i);
+  let target=targetText?p.roles.map((r,i)=>({r,i})).filter(v=>v.r.label===targetText[2].toLowerCase())[['first','second','third'].indexOf((targetText[1]||'first').toLowerCase())]?.i:undefined;
+  if(target===undefined)target=p.motion.find(e=>["run","jump"].includes(e.kind))?.actors[0]??p.motion.find(e=>["raise","bow","react"].includes(e.kind))?.actors[0]??0;
+  const wide=/\b(?:static camera|wide shot|locked camera)\b/i.test(text)&&!close&&!inside&&!out&&!track;
+  const shake=!/\b(?:no (?:camera )?shake|steady camera|static camera|locked camera)\b/i.test(text)&&(!!p.duel||p.motion.some(e=>e.kind==="jump"));
+  return {close,out,inside,track,target,wide,shake};
+ }
+ function cameraAt(p,L,w,h,t,duration){
+  const c=p.camera||{wide:true},q=clamp(t/Math.max(.01,duration));
+  const sample=time=>{const poses=p.roles.map((_,i)=>pose(p,i,clamp(time,0,duration),duration));return {poses,xs:p.duel?duelPositions(L,w,poses):poses.map((m,i)=>L.xs[i]+m.face*w*m.travel)}};
+  const current=sample(t),i=clamp(c.target||0,0,p.roles.length-1);
+  // Symmetric temporal smoothing avoids lag, frame-dependent state and discontinuities.
+  let tx=0,ty=0;for(const [dt,weight] of [[-.12,.2],[0,.6],[.12,.2]]){const s=sample(t+dt);tx+=s.xs[i]*weight;ty+=(L.foot-((s.poses[i].air||0)+330)*L.scale)*weight;}
+  const motion=c.track?1:0,progress=ease(q),closeMix=c.close?ease(q/.32):0;
+  let zoom=c.wide?1:1.025;
+  if(c.track)zoom=Math.max(zoom,1.14);
+  if(c.inside)zoom=Math.max(zoom,1.03+.30*progress);
+  if(c.out)zoom=1.32-.30*progress;
+  if(c.close){const subjectHeight=480*L.scale;const desired=clamp(h/Math.max(1,subjectHeight*.55),1.65,3.8);zoom=zoom+(desired-zoom)*closeMix}
+  let focusX=w/2+(tx-w/2)*Math.max(motion*.82,closeMix),focusY=h*.56;
+  focusY+=(ty+h*.08-focusY)*Math.max(motion*.28,closeMix);
+  let impact=0;
+  if(c.shake){
+   for(const e of p.motion){if(e.kind!=="jump")continue;const seconds=(e.end-e.start)*duration,burst=Math.min(seconds,1.35),hit=e.start*duration+(seconds-burst)*.18+burst*.76;const dt=t-hit;if(dt>=0&&dt<.28)impact=Math.max(impact,Math.sin(Math.PI*dt/.28)**2)}
+   if(p.duel){for(const peak of [.365,.675]){const dt=t-duration*peak;if(dt>=0&&dt<.23)impact=Math.max(impact,Math.sin(Math.PI*dt/.23)**2)}}
+  }
+  // Fit the viewport within the painted world; shake uses available overscan only.
+  zoom=Math.max(zoom,1+impact*.025);
+  const mx=w/(2*zoom),my=h/(2*zoom),amp=Math.min(w,h)*.005*impact;
+  focusX=clamp(focusX+Math.sin(t*83)*amp,mx,w-mx);
+  focusY=clamp(focusY+Math.cos(t*67)*amp*.65,my,h-my);
+  return {zoom,x:focusX,y:focusY,impact,target:i};
+ }
  function draw(ctx,w,h,b,t){if(!atlas)throw Error('Artwork not loaded.');const p=b.puppet,L=layout(w,h,p.roles.length),{wide,scale,foot,horizon,xs}=L,u=Math.min(w,h),q=Math.min(1,t/Math.max(.01,b.duration));
  const rnd=i=>{let z=Math.imul((i+1)^(b.seed||144),1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
  function path(d,f,s=null,l=1){const a=new Path2D(d);if(f){ctx.fillStyle=f;ctx.fill(a)}if(s){ctx.strokeStyle=s;ctx.lineWidth=l;ctx.lineJoin='round';ctx.lineCap='round';ctx.stroke(a)}}
@@ -147,7 +184,7 @@ const LayeredHeritage=(()=>{
  function line(x,y,X,Y,c=gold,l=1){path("M"+x+" "+y+"L"+X+" "+Y,null,c,l)}
  function grad(y,Y,colors){const g=ctx.createLinearGradient(0,y,0,Y);colors.forEach((c,i)=>g.addColorStop(i/(colors.length-1),c));return g}
  ctx.fillStyle=grad(0,h,b.lighting==='night'?['#25242e','#594345','#a87b58']:['#34282b','#8c5143','#e1ab66']);ctx.fillRect(0,0,w,h);
- ctx.save();const zoom=1+.025*q;ctx.translate(w/2,h*.56);ctx.scale(zoom,zoom);ctx.translate(-w/2,-h*.56);
+ ctx.save();const camera=cameraAt(p,L,w,h,t,b.duration);ctx.translate(w/2,h/2);ctx.scale(camera.zoom,camera.zoom);ctx.translate(-camera.x,-camera.y);
  for(let l=0;l<3;l++){const base=h*(.30+l*.105),step=w/7;let d="M"+(-w*.2)+" "+(h*1.2)+"V"+base;for(let j=-1;j<9;j++)d+=" Q"+((j+.5)*step)+" "+(base-h*(.025+.018*Math.sin(j*2+l)))+" "+((j+1)*step)+" "+(base+h*.012*Math.sin(j*1.8+l));path(d+"L"+(w*1.2)+" "+(h*1.2)+"Z",['#49332f','#6d4639','#8e5f45'][l]);line(-w*.1,base+h*.045,w*1.1,base+h*.045,'#d0a16b',1)}
  if(p.setting==='battlefield'||p.setting==='palace'){const n=wide?17:10;for(let i=0;i<n;i++){const x=i*w/(n-1),bw=w*.025,by=horizon-h*(.035+.07*rnd(i));path("M"+(x-bw)+" "+horizon+"V"+(by+bw)+"H"+(x-bw*.5)+"V"+by+"L"+x+" "+(by-bw*.9)+"L"+(x+bw*.5)+" "+by+"V"+(by+bw)+"H"+(x+bw)+"V"+horizon+"Z",'#493532')}}
  if(p.setting==='forest'){for(let i=0;i<9;i++){const x=i*w/8,s=u*(.12+.08*rnd(i));path("M"+(x-s*.08)+" "+(horizon+15)+"Q"+(x+s*.02)+" "+(horizon-s)+" "+(x-s*.1)+" "+(horizon-s*2)+"L"+(x+s*.1)+" "+(horizon-s*2)+"L"+(x+s*.10)+" "+(horizon+15)+"Z",'#4d3a31');ell(x,horizon-s*1.8,s*.8,s*.6,'#605843')}}
@@ -191,5 +228,5 @@ const LayeredHeritage=(()=>{
  for(let i=0;i<48;i++){const x=rnd(i+300)*w+5*Math.sin(t+i),y=h*((rnd(i+400)-t*.018+4)%1),r=(.7+1.5*rnd(i+500))*Math.max(1,scale);ell(x,y,r,r*.85,'#f5dfad99')}
  ctx.restore();const v=ctx.createRadialGradient(w*.5,h*.56,u*.28,w*.5,h*.56,Math.max(w,h)*.7);v.addColorStop(0,'#1f172100');v.addColorStop(1,'#20171f77');ctx.fillStyle=v;ctx.fillRect(0,0,w,h);
  }
- return {prepare,supported,draw,layout,pose,motionPlan,duelPlan,duelPositions,castPlan,recolor};
+ return {prepare,supported,draw,layout,pose,motionPlan,duelPlan,duelPositions,castPlan,recolor,cameraPlan,cameraAt};
 })();

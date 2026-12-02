@@ -120,13 +120,15 @@ function compileLayeredScenes(script,duration,orientation){
  return parts.map((line,j)=>{
   const start=j*duration/parts.length,end=(j+1)*duration/parts.length;
   if(/\b(fly(?:ing)?|fl(?:ies|ew)|tigers?|horses?|dragons?|elephants?)\b/i.test(line))throw Error("Layered heritage supports human rigs, running, jumping and gestures, but not flying or animal scenes. Choose the older cinematic mode for other supported subjects.");
-  const b=plan(line,Math.max(1,Math.round(end-start)),orientation);let p=puppetPlan(line,b);
+  // Camera-only clauses must not create extra actors or action beats.
+  const visual=line.split(/\n|(?<=[.!?])\s+/).filter(s=>!/^\s*(?:camera\s*:|shot\s*:|cinematography\s*:)/i.test(s)).join(" ");
+  const b=plan(visual,Math.max(1,Math.round(end-start)),orientation);let p=puppetPlan(visual,b);
   if(!p&&previous&&!/\b(queen|king|warrior|princess|prince|person|soldier|woman|man|people|messenger|priest|sage|hermit|dog|bird|robot|boat|ship|planet)\b/i.test(line)){
    p=puppetPlan(previous.roles.map(r=>r.label).join(" and ")+" "+line,b);
    if(p)p.blindfold=previous.blindfold;
   }
   if(!LayeredHeritage.supported(p))throw Error("Layered heritage currently supports one to three queens, kings, princes, princesses, warriors, messengers or sages in battlefield, palace, forest or field scenes.");
-  p.roles=LayeredHeritage.castPlan(line,p,registry);p.duel=LayeredHeritage.duelPlan(line,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(line,p);if(p.duel&&/\b(?:jump(?:s|ed|ing)?|leap(?:s|ed|ing)?|leapt)\b/i.test(line))throw Error("Jumping is supported in solo or non-duel scenes; aerial combat is not supported yet.");if(p.motion.some(m=>m.kind==="jump"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Jumping currently requires a legged warrior, king, sage or messenger rig.");if(p.motion.some(m=>m.kind==="run"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Running currently requires a legged warrior, king, sage or messenger rig; queen walking and gestures remain supported.");b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
+  p.roles=LayeredHeritage.castPlan(visual,p,registry);p.duel=LayeredHeritage.duelPlan(visual,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(visual,p);p.camera=LayeredHeritage.cameraPlan(line,p);if(p.duel&&/\b(?:jump(?:s|ed|ing)?|leap(?:s|ed|ing)?|leapt)\b/i.test(line))throw Error("Jumping is supported in solo or non-duel scenes; aerial combat is not supported yet.");if(p.motion.some(m=>m.kind==="jump"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Jumping currently requires a legged warrior, king, sage or messenger rig.");if(p.motion.some(m=>m.kind==="run"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Running currently requires a legged warrior, king, sage or messenger rig; queen walking and gestures remain supported.");b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
  });
 }
 function compileScenes(script,duration,style="cinematic",orientation="Portrait"){

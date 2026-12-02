@@ -212,5 +212,11 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'id="voice-required"',self.route("/studio")[1])
         self.assertIn(b"Narrated export requires audio",self.route("/narration.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["narration_required_guard"])
+    def test_cinematic_camera(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b"automatic tracking for running and jumps",page)
+        self.assertNotIn(b'id="voice-required" type="checkbox" checked',page)
+        self.assertIn(b"function cameraAt",self.route("/layered.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["cinematic_camera_engine"])
 if __name__ == "__main__":
     unittest.main()
