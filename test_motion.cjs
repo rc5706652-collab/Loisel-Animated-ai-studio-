@@ -121,3 +121,15 @@ for(const orientation of ["Portrait","Landscape"]){
  assert(maxImpact>.9);assert.equal(cam(impactJump,8).impact,0);
 }
 console.log("Cinematic camera tests passed.");
+
+const phys=compileScenes("A warrior runs forward in a forest. Strong wind.",8,"layered")[0].blueprint.puppet;
+const calmPhys=compileScenes("A warrior stands in a forest. Still air.",8,"layered")[0].blueprint.puppet;
+assert.equal(phys.physics.wind,.72);assert.equal(calmPhys.physics.wind,0);
+assert.equal(L.secondary(calmPhys,0,3,8).cloth,0);
+let maxCloth=0,maxLag=0,maxSettle=0,hasAfter=false;
+for(const pp of [phys,calmPhys,jumper,quick,cameraClose]){
+ for(let k=0;k<=800;k++){const t=k/100;for(let i=0;i<pp.roles.length;i++){const s=L.secondary(pp,i,t,8),p=L.pose(pp,i,t,8);assert(Object.values(s).every(Number.isFinite));assert(s.cloth>=-65&&s.cloth<=25);assert(s.hem>=-85&&s.hem<=35);assert(s.hair>=-24&&s.hair<=14);assert(s.beard>=-13&&s.beard<=10);assert(s.lag>=0&&s.lag<=1);assert(s.recoil>=-5&&s.recoil<=4);if(pp===phys){maxCloth=Math.max(maxCloth,Math.abs(s.cloth));maxLag=Math.max(maxLag,s.lag);if(!p.energy&&s.lag>.06)hasAfter=true;}if(pp===jumper)maxSettle=Math.max(maxSettle,s.settle);}}
+}
+assert(maxCloth>15);assert(maxLag>.5);assert(hasAfter);assert(maxSettle>.25);
+assert.deepEqual(L.secondary(phys,0,1.234,8),L.secondary(phys,0,1.234,8));
+console.log("Secondary motion tests passed.");

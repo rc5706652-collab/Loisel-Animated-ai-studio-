@@ -218,5 +218,10 @@ class TestPreview(unittest.TestCase):
         self.assertNotIn(b'id="voice-required" type="checkbox" checked',page)
         self.assertIn(b"function cameraAt",self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["cinematic_camera_engine"])
+    def test_dynamic_character_physics(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b"animated cloth attachments",page)
+        self.assertIn(b"function secondary",self.route("/layered.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["dynamic_character_physics"])
 if __name__ == "__main__":
     unittest.main()

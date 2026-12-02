@@ -140,6 +140,27 @@ const LayeredHeritage=(()=>{
   }
   return {g:clamp(g),walk:clamp(walk,-1,1),q,tilt:clamp(tilt,-14,24),face,travel:clamp(travel,p.roles.length===3?-.055:-.115,p.roles.length===3?.055:.115),lean:clamp(lean,-13,16),guard:clamp(guard),point:clamp(point),bob:Math.min(14,bob),energy,legSwing,air,crouch,landing,tuck};
  }
+ // Bounded secondary dynamics driven by delayed primary poses, not a mutable simulation.
+ function secondary(p,i,t,duration){
+  const now=pose(p,i,t,duration),past=dt=>pose(p,i,clamp(t-dt,0,duration),duration);
+  const a=past(.10),b=past(.23),c=past(.40),d=past(.64);
+  const power=m=>m.energy||Math.max(Math.abs(m.walk)*.22,m.g*.12);
+  const wind=p.physics?.wind??.22;
+  const idle=wind*Math.sin(t*2.2+i*.9),flutter=Math.sin(t*8.6+i*1.8);
+  const speed=clamp((now.travel-a.travel)*35,-1,1);
+  const trailing=clamp(.18*speed+.40*(a.lean||0)/16+.28*(b.lean||0)/16+.14*(c.lean||0)/16,-1,1);
+  const lag=clamp(.5*power(a)+.3*power(b)+.15*power(c)+.05*power(d),0,1);
+  const hit=m=>Math.max(m.landing||0,m.block||0);
+  const settle=clamp(.48*hit(a)+.34*hit(b)-.18*hit(c)+.08*hit(d),-.25,1);
+  const lift=clamp(((a.air||0)*.55+(b.air||0)*.45)/96);
+  const cloth=clamp(-39*trailing-15*lag+8*idle+5*lag*flutter,-65,25);
+  const hem=clamp(-55*trailing-20*lag+12*idle+8*lag*flutter,-85,35);
+  const hair=clamp(-15*trailing+6*idle+4*lag*Math.sin(t*7),-24,14);
+  const beard=clamp(-8*trailing+3*idle+3*settle,-13,10);
+  const recoil=clamp(-3.2*settle+1.8*(b.lean-now.lean)/16,-5,4);
+  return {cloth,hem,hair,beard,lift,settle,recoil,shoulder:clamp((a.g-now.g)*7+(a.walk-now.walk)*3,-8,8),head:clamp((b.tilt-now.tilt)*.18+recoil*.45,-6,6),lag};
+ }
+ function physicsPlan(text){return {wind:/\b(?:strong wind|windy|gusts?|stormy|flowing wind)\b/i.test(text)?.72:/\b(?:no wind|still air)\b/i.test(text)?0:.22};}
  // Deterministic camera: time-based, independent of frame rate or render order.
  function cameraPlan(text,p){
   const close=/\b(?:close[- ]?up|close shot)\b/i.test(text),out=/\b(?:zoom[- ]out|pull[- ]back)\b/i.test(text),inside=/\b(?:zoom[- ]in|push[- ]in)\b/i.test(text);
@@ -196,21 +217,38 @@ const LayeredHeritage=(()=>{
  if(p.fire){for(const x of [w*.06,w*.94]){ctx.save();ctx.translate(x,foot-h*.09);ctx.scale(scale*.9,scale*.9);const glow=ctx.createRadialGradient(0,-20,2,0,-20,105);glow.addColorStop(0,'#ffda8266');glow.addColorStop(1,'#ffbf6300');ell(0,-14,90,110,glow);path('M-40 0H40L30 15H-30Z','#8c6c48',ink,2);ell(0,0,40,6,'#47312a',gold,1.2);for(let i=0;i<6;i++){const dx=(i-2.5)*11,height=36+18*(1+Math.sin(t*5+i));path("M"+(dx-7)+" -1Q"+(dx-17)+" "+(-height*.4)+" "+(dx+3*Math.sin(t*4+i))+" "+(-height)+"Q"+(dx+17)+" "+(-height*.45)+" "+(dx+8)+" -1Z",i%2?'#e6a85a':'#f8d58b')}ctx.restore()}}
  for(let i=0;i<30;i++){const x=rnd(i+100)*w,y=foot+rnd(i+170)*(h-foot)*.92;line(x,y,x+5*scale,y-14*scale,'#c9aa7a',1.2);line(x,y,x-6*scale,y-9*scale,'#c9aa7a',1.1)}
  function sprite(name,color='original'){const a=atlas[name+'@'+color]||atlas[name];if(!a)throw Error('Artwork layer unavailable.');ctx.drawImage(a.im,a.x,a.y,a.w,a.h)}
- function supportingHead(kind,color){
+ function supportingHead(kind,color,s){
   const skin='#c3a16e',hair='#433630';
   path('M-19 13L-18 43Q0 48 11 38L8 13Z',skin,ink,1.5);
   path('M-25 -27Q-27 -52 -2 -56Q24 -56 29 -35L30 -20L42 -8Q45 -5 34 -1L31 5L35 9L30 14Q33 24 17 26L-6 23L-21 12Q-29 -2 -25 -27Z',skin,ink,1.7);
   path('M-20 -36Q-29 -58 -8 -64Q17 -68 31 -45L22 -38L10 -41L0 -30L-2 12L-22 28L-29 15Z',hair,ink,1.2);
   ell(-5,-3,8,10,skin,ink,1);path('M12 -24Q22 -29 29 -24',null,ink,1.7);path('M11 -20Q21 -25 29 -20Q20 -15 11 -20Z','#eee0c0',ink,1);ell(23,-20,2,2.5,ink);
   if(kind==='sage'){
-   path('M-10 10Q4 13 15 6L30 9Q33 36 12 57Q-10 50 -16 29Z','#bfb8a5',ink,1.3);path('M-4 19Q9 34 12 48M7 17Q16 30 19 38',null,'#877e70',1.1);
+   const z=s.beard;path('M-10 10Q4 13 15 6L30 9Q'+(33+z*.4)+' 36 '+(12+z)+' 57Q'+(-10+z*.7)+' 50 -16 29Z','#bfb8a5',ink,1.3);path('M-4 19Q'+(9+z*.4)+' 34 '+(12+z*.85)+' 48M7 17Q'+(16+z*.4)+' 30 '+(19+z*.7)+' 38',null,'#877e70',1.1);
    ell(-6,-67,16,15,hair,ink,1.4);path('M-16 -70Q-6 -77 6 -69M-16 -65Q-6 -72 8 -64',null,'#948172',1.2);line(25,-33,25,-26,'#ead6aa',2.8);
   }else{
    const fabric={blue:'#527c94',green:'#78935c',red:'#9d5650',ochre:'#b88945'}[color]||'#78935c';
    path('M-29 -42Q-36 -70 -8 -78Q23 -85 34 -58L28 -39Q4 -48 -29 -42Z',fabric,ink,1.6);
    path('M-26 -58Q0 -80 26 -59M-28 -48Q0 -67 30 -48',null,gold,2.5);ell(6,-56,4,5,gold,ink,1);
-   path('M-31 -48L-43 -27L-32 -20L-24 -46Z',fabric,ink,1.1);ell(-5,9,3,4,gold,ink,.8);
+   path('M-31 -48Q'+(-40+s.hair*.6)+' -37 '+(-43+s.hair)+' -27L'+(-32+s.hair)+' -20Q-29 -35 -24 -46Z',fabric,ink,1.1);ell(-5,9,3,4,gold,ink,.8);
   }
+ }
+ // Original additional vector attachments. Anchors stay on shoulder/head; tips lag.
+ function flowingCloth(kind,color,s){
+  const queen=kind==='queen',sage=kind==='sage',colors={original:'#a85d52',blue:'#527c94',green:'#78935c',red:'#9d5650',ochre:'#b88945'};
+  const fabric=queen?'#e6cf9c':colors[color]||colors.original;
+  const anchorX=queen?-30:-29,anchorY=queen?-325:-264,base=queen?206:sage?163:130;
+  const x=anchorX+s.cloth,y=anchorY+base-35*s.lift;
+  const tip=x+s.hem*.46,tipY=y+15-14*s.lag;
+  path('M'+anchorX+' '+anchorY+'Q'+(anchorX-25+s.cloth*.24)+' '+(anchorY+55)+' '+(x-23)+' '+(y-22)+'Q'+(tip-8)+' '+(tipY-6)+' '+tip+' '+tipY+'L'+(tip+23)+' '+(tipY-9)+'Q'+(x+11)+' '+(y-53)+' '+(anchorX+12)+' '+(anchorY+9)+'Z',fabric,ink,1.5);
+  path('M'+(anchorX-2)+' '+(anchorY+9)+'Q'+(anchorX-16+s.cloth*.28)+' '+(anchorY+64)+' '+(tip+5)+' '+(tipY-5),null,gold,2);
+  path('M'+(anchorX+6)+' '+(anchorY+15)+'Q'+(anchorX+1+s.cloth*.42)+' '+(anchorY+77)+' '+(tip+14)+' '+(tipY-9),null,queen?'#b29b72':'#e2bc7c',1);
+ }
+ function hairTail(kind,s){
+  if(kind!=='queen'&&kind!=='sage')return;
+  const z=s.hair,sy=kind==='queen'?-25:-37,length=kind==='queen'?85:50;
+  path('M-21 '+sy+'Q'+(-35+z*.35)+' '+(sy+22)+' '+(-25+z)+' '+(sy+length)+'Q'+(-12+z)+' '+(sy+length-6)+' -11 '+(sy+10)+'Z','#433630',ink,1.1);
+  path('M-23 '+(sy+8)+'Q'+(-27+z*.5)+' '+(sy+35)+' '+(-21+z)+' '+(sy+length-7),null,'#80664c',.9);
  }
  function heldProp(kind){
   // Props use the forearm/hand transform, so they follow the grip.
@@ -221,12 +259,12 @@ const LayeredHeritage=(()=>{
   ctx.restore();
  }
  const poses=p.roles.map((_,i)=>pose(p,i,t,b.duration));const positions=p.duel?duelPositions(L,w,poses):poses.map((m,i)=>xs[i]+m.face*w*m.travel);
- for(let i=0;i<p.roles.length;i++){const role=p.roles[i],kind=role.kind||characterKind(role),key=kind==='queen'?'queen':'warrior',color=role.color||'original',m=poses[i];const x=positions[i];const air=m.air||0,crouch=m.crouch||0;ctx.save();ctx.globalAlpha=1-.38*Math.min(1,air/96);ell(x,foot+5,(64-14*Math.min(1,air/96))*scale,8*scale,'#36252277');ctx.restore();ctx.save();ctx.translate(x,foot-(Math.abs(m.walk)*4+m.bob+air-crouch)*scale);ctx.scale(scale*m.face,scale);ctx.translate(0,-94);ctx.rotate(m.lean*Math.PI/180);ctx.translate(0,94);
- for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((front?(p.duel?-15-82*m.attack-42*m.block:-9-(queen?74:68)*m.g-12*m.point+(10+22*(m.energy||0))*m.walk):14-(8+22*(m.energy||0))*m.walk-46*m.guard)*Math.PI/180);sprite(key+'_upper',color);ctx.translate(0,55);ctx.rotate((front?(p.duel?-32+27*m.attack-50*m.block:-12-30*m.g+15*m.point-32*m.guard):-7-45*m.guard)*Math.PI/180);sprite(key+'_fore',color);if(front&&role.prop&&!p.duel)heldProp(role.prop);ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate(m.tilt*Math.PI/180);if(kind==='sage'||kind==='messenger')supportingHead(kind,color);else sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head',color);ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+(m.legSwing||.38)*m.walk+(m.tuck||0)*.24+(m.crouch||0)*.012));sprite('warrior_leg',color);ctx.restore()}else sprite(layer,color)}ctx.restore()}
+ for(let i=0;i<p.roles.length;i++){const role=p.roles[i],kind=role.kind||characterKind(role),key=kind==='queen'?'queen':'warrior',color=role.color||'original',m=poses[i];const s=secondary(p,i,t,b.duration);const x=positions[i];const air=m.air||0,crouch=m.crouch||0;ctx.save();ctx.globalAlpha=1-.38*Math.min(1,air/96);ell(x,foot+5,(64-14*Math.min(1,air/96))*scale,8*scale,'#36252277');ctx.restore();ctx.save();ctx.translate(x,foot-(Math.abs(m.walk)*4+m.bob+air-crouch)*scale);ctx.scale(scale*m.face,scale);ctx.translate(0,-94);ctx.rotate((m.lean+s.recoil)*Math.PI/180);ctx.translate(0,94);flowingCloth(kind,color,s);
+ for(const layer of atlas[key+'_layers']){if(layer.startsWith('arm')){const front=layer==='arm1',queen=key==='queen',sx=queen?(front?28:-23):(front?34:-29),sy=queen?-280:-281;ctx.save();ctx.translate(sx,sy);ctx.rotate((s.shoulder*(front?1:-.45)+(front?(p.duel?-15-82*m.attack-42*m.block:-9-(queen?74:68)*m.g-12*m.point+(10+22*(m.energy||0))*m.walk):14-(8+22*(m.energy||0))*m.walk-46*m.guard))*Math.PI/180);sprite(key+'_upper',color);ctx.translate(0,55);ctx.rotate((front?(p.duel?-32+27*m.attack-50*m.block:-12-30*m.g+15*m.point-32*m.guard):-7-45*m.guard)*Math.PI/180);sprite(key+'_fore',color);if(front&&role.prop&&!p.duel)heldProp(role.prop);ctx.restore()}else if(layer==='head'){ctx.save();ctx.translate(0,-330);ctx.rotate((m.tilt+s.head)*Math.PI/180);hairTail(kind,s);if(kind==='sage'||kind==='messenger')supportingHead(kind,color,s);else sprite(key==='queen'&&!p.blindfold?'queen_head_visible':key+'_head',color);ctx.restore()}else if(layer.startsWith('leg')){const side=layer==='leg0'?-1:1;ctx.save();ctx.translate(side*20,-132);ctx.rotate(side*(-.09+(m.legSwing||.38)*m.walk+(m.tuck||0)*.24+(m.crouch||0)*.012));sprite('warrior_leg',color);ctx.restore()}else sprite(layer,color)}ctx.restore()}
  for(let i=0;i<poses.length;i++){const m=poses[i],power=(m.air||0)>5?0:Math.max(m.energy||0,m.landing||0);if(power>.15){for(let k=0;k<9;k++){const dx=(8+k*7)*scale*power,dy=(3+(k%3)*4)*scale*power;ell(positions[i]-m.face*dx,foot-dy,Math.max(.5,(5-k*.35)*scale*power),Math.max(.5,2*scale*power),"#e5c49a66")}}}
  if(p.duel){const intensity=Math.max(...poses.map(m=>m.attack||0));if(intensity>.4){const x=(positions[0]+positions[1])/2,y=foot-25*scale;for(let k=0;k<8;k++){const a=k*Math.PI/7;ell(x+Math.cos(a)*intensity*36*scale,y-Math.sin(a)*intensity*18*scale,Math.max(.5,3*scale),Math.max(.5,1.5*scale),'#d9b78c66')}}}
  for(let i=0;i<48;i++){const x=rnd(i+300)*w+5*Math.sin(t+i),y=h*((rnd(i+400)-t*.018+4)%1),r=(.7+1.5*rnd(i+500))*Math.max(1,scale);ell(x,y,r,r*.85,'#f5dfad99')}
  ctx.restore();const v=ctx.createRadialGradient(w*.5,h*.56,u*.28,w*.5,h*.56,Math.max(w,h)*.7);v.addColorStop(0,'#1f172100');v.addColorStop(1,'#20171f77');ctx.fillStyle=v;ctx.fillRect(0,0,w,h);
  }
- return {prepare,supported,draw,layout,pose,motionPlan,duelPlan,duelPositions,castPlan,recolor,cameraPlan,cameraAt};
+ return {prepare,supported,draw,layout,pose,motionPlan,duelPlan,duelPositions,castPlan,recolor,cameraPlan,cameraAt,secondary,physicsPlan};
 })();
