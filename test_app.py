@@ -140,13 +140,14 @@ class TestPreview(unittest.TestCase):
     def test_illustrated_upgrade(self):
         page=self.route("/studio")[1]
         self.assertNotIn(b'id="style"',page)
-        self.assertIn(b'Illustrated',page.replace(b'illustrated',b'Illustrated'))
+        self.assertIn(b'illustrated',page.lower())
         engine=self.route("/engine.js")[1]
         self.assertIn(b'function scenePose',engine)
         self.assertIn(b'a.kind==="tiger"',engine)
         self.assertTrue(json.loads(self.route("/api/health")[1])["illustrated_demo_v2"])
     def test_traditional_puppet_style(self):
-        self.assertIn(b'Traditional illustrated puppet 2D',self.route("/studio")[1])
+        self.assertIn(b'/puppet.js',self.route("/studio")[1])
+        self.assertIn(b'return "puppet"',self.route("/engine.js")[1])
         self.assertIn(b'/puppet.js',self.route("/studio")[1])
         code,body,*_=self.route("/puppet.js")
         self.assertEqual(code,200)

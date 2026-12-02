@@ -45,3 +45,5 @@ V0.19 comedy preview: separate original Canvas 2D character renderer, single stu
 V0.19.1: style dropdown and lengthy style instructions removed. Prompt-based deterministic routing to existing preview engines; unsupported explicit styles raise an actionable error. Narration and video export share automatic routing. No unrestricted style synthesis. Other studio controls preserved.
 
 V0.19.2: seated leg pose, book page turn and downward gaze, phone pickup and hand-local phone with swipe animation, timed clock insert before shock and fall. Clock shows elapsed hours in story time, no subtitles or narration added. Procedural interactions remain limited to the supported single-character rig.
+
+V0.20: corrected outdated UI assertions after dropdown removal; stronger seated book interaction, scroll-driven reel changes, weighted clock/reaction/fall beats, persistent elapsed time. Procedural artwork and single-character limits remain.
