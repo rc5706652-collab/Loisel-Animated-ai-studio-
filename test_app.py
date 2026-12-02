@@ -139,7 +139,7 @@ class TestPreview(unittest.TestCase):
         self.assertFalse(value["neural_pilot_configured"])
     def test_illustrated_upgrade(self):
         page=self.route("/studio")[1]
-        self.assertIn(b'id="style"',page)
+        self.assertNotIn(b'id="style"',page)
         self.assertIn(b'Illustrated',page.replace(b'illustrated',b'Illustrated'))
         engine=self.route("/engine.js")[1]
         self.assertIn(b'function scenePose',engine)
@@ -177,26 +177,26 @@ class TestPreview(unittest.TestCase):
         self.assertEqual(json.loads(self.route("/api/health")[1])["aspect_ratios"],["9:16","16:9"])
     def test_heritage_action_timeline(self):
         page=self.route("/studio")[1]
-        self.assertIn(b'forward/backward steps',page)
+
         code=self.route("/layered.js")[1]
         self.assertIn(b'function motionPlan',code)
         self.assertIn(b'function pose',code)
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_action_timeline"])
     def test_heritage_duel_preview(self):
-        self.assertIn(b'preset unarmed',self.route("/studio")[1])
+
         self.assertIn(b'function duelPose',self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_duel_preview"])
     def test_heritage_cast_variants(self):
-        self.assertIn(b'sages and messengers',self.route("/studio")[1])
+
         self.assertIn(b'function castPlan',self.route("/layered.js")[1])
         self.assertIn(b'function heldProp',self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_cast_variants"])
     def test_fast_motion(self):
-        self.assertIn(b'running bursts',self.route("/studio")[1])
+
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_fast_motion"])
         self.assertIn(b'legSwing',self.route("/layered.js")[1])
     def test_jump_motion(self):
-        self.assertIn(b'forward, upward and backward jumps',self.route("/studio")[1])
+
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_jump_motion"])
         self.assertIn(b'ballistic-shaped arc',self.route("/layered.js")[1])
     def test_scene_narration(self):
@@ -214,20 +214,28 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(json.loads(self.route("/api/health")[1])["narration_required_guard"])
     def test_cinematic_camera(self):
         page=self.route("/studio")[1]
-        self.assertIn(b"automatic tracking for running and jumps",page)
+
         self.assertNotIn(b'id="voice-required" type="checkbox" checked',page)
         self.assertIn(b"function cameraAt",self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["cinematic_camera_engine"])
     def test_dynamic_character_physics(self):
         page=self.route("/studio")[1]
-        self.assertIn(b"animated cloth attachments",page)
+
         self.assertIn(b"function secondary",self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["dynamic_character_physics"])
     def test_comedy_preview(self):
         page=self.route("/studio")[1]
-        self.assertIn(b'value="comedy"',page)
+        self.assertNotIn(b'value="comedy"',page)
         self.assertIn(b'/comedy.js',page)
         self.assertIn(b'Comedy2D',self.route("/comedy.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["comedy_2d_preview"])
+    def test_prompt_style_routing(self):
+        page=self.route("/studio")[1]
+        self.assertNotIn(b'id="style"',page)
+        self.assertIn(b"Describe your animation style",page)
+        self.assertIn(b"detectAnimationStyle",self.route("/engine.js")[1])
+        self.assertNotIn(b'$("style")',self.route("/demo-studio.js")[1])
+        self.assertNotIn(b'$("style")',self.route("/narration.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["prompt_style_routing"])
 if __name__ == "__main__":
     unittest.main()

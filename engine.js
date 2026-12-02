@@ -132,9 +132,20 @@ function compileLayeredScenes(script,duration,orientation){
   p.roles=LayeredHeritage.castPlan(visual,p,registry);p.duel=LayeredHeritage.duelPlan(visual,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(visual,p);p.camera=LayeredHeritage.cameraPlan(line,p);p.physics=LayeredHeritage.physicsPlan(line);if(p.duel&&/\b(?:jump(?:s|ed|ing)?|leap(?:s|ed|ing)?|leapt)\b/i.test(line))throw Error("Jumping is supported in solo or non-duel scenes; aerial combat is not supported yet.");if(p.motion.some(m=>m.kind==="jump"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Jumping currently requires a legged warrior, king, sage or messenger rig.");if(p.motion.some(m=>m.kind==="run"&&m.actors.some(i=>p.roles[i].kind==="queen")))throw Error("Running currently requires a legged warrior, king, sage or messenger rig; queen walking and gestures remain supported.");b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
  });
 }
-function compileScenes(script,duration,style="cinematic",orientation="Portrait"){
+function detectAnimationStyle(script){
+ const s=script.toLowerCase();
+ if(/\b(?:claymation|clay animation|stop[- ]motion|photorealistic|3d animation|3d cartoon|anime style|stickman|stick figure|watercolor animation)\b/.test(s))throw Error("That animation style is not supported in this procedural preview yet. Try illustrated 2D, comedy cartoon, traditional puppet or dark folklore.");
+ if(/\b(?:comedy|comedic|funny|meme|memes|cartoon|squash and stretch)\b/.test(s))return "comedy";
+ if(/\b(?:puppet|cutout|cut-out)\s*(?:2d|animation|style)?\b/.test(s))return "puppet";
+ if(/\b(?:horror|dark folklore|supernatural|ghost)\b/.test(s))return "horror";
+ if(/\b(?:heritage|mythology|mythological|royal warrior|ancient indian|traditional indian|queen|sage|warriors?)\b/.test(s))return "layered";
+ if(/\b(?:student|textbook|scrolling|phone vibrates|falls off his chair)\b/.test(s))return "comedy";
+ return "cinematic";
+}
+function compileScenes(script,duration,style="auto",orientation="Portrait"){
  if(typeof script!=="string"||!script.trim()||script.length>6000||!validDuration(duration))throw Error("Invalid creative brief.");
  if(!["Portrait","Landscape"].includes(orientation))throw Error("Invalid aspect ratio.");
+ if(style==="auto")style=detectAnimationStyle(script);
  if(style==="layered")return compileLayeredScenes(script,duration,orientation);
  if(style==="comedy")return Comedy2D.compile(script,duration);
  const limit=Math.min(8,Math.max(1,Math.floor(duration/4)));
@@ -169,13 +180,14 @@ async function makeAudio(script,duration,narration=[]){
 }
 async function recordLocal({script,duration,canvas,signal,onProgress,style="cinematic",orientation="Portrait",narration=[]}){
  const scenes=compileScenes(script,duration,style,orientation);
- if(style==="layered")await LayeredHeritage.prepare();
+ const usesHeritage=scenes.some(s=>s.blueprint.style==="layered");
+ if(usesHeritage)await LayeredHeritage.prepare();
  if(!window.MediaRecorder||!canvas.captureStream)throw Error("This browser does not support local video export.");
  const mime=mimeFor(MediaRecorder);if(!mime)throw Error("No supported video encoder.");
  if(document.hidden||signal.aborted)throw Error("Keep the studio visible.");
  let audio,stream,rec,raf,timer,abort,visibility,err;const chunks=[];let bytes=0;
  try{
- const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");const startBench=performance.now();const bench=frameDimensions({short:360},orientation);canvas.width=bench.width;canvas.height=bench.height;for(let i=0;i<5;i++)render(ctx,canvas.width,canvas.height,scenes[0].blueprint,i*.03);ctx.getImageData(0,0,1,1);const p=profile((performance.now()-startBench)/5,navigator.deviceMemory||0,navigator.hardwareConcurrency||0);const dims=frameDimensions(p,orientation,style==="layered");canvas.width=dims.width;canvas.height=dims.height;
+ const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");const startBench=performance.now();const bench=frameDimensions({short:360},orientation);canvas.width=bench.width;canvas.height=bench.height;for(let i=0;i<5;i++)render(ctx,canvas.width,canvas.height,scenes[0].blueprint,i*.03);ctx.getImageData(0,0,1,1);const p=profile((performance.now()-startBench)/5,navigator.deviceMemory||0,navigator.hardwareConcurrency||0);const dims=frameDimensions(p,orientation,usesHeritage);canvas.width=dims.width;canvas.height=dims.height;
  render(ctx,canvas.width,canvas.height,scenes[0].blueprint,0);
  for(const item of narration){const s=scenes[item.index];if(!s||Math.abs(s.start-item.start)>.001||Math.abs(s.end-item.end)>.001)throw Error("Narration scene timings have changed.");}
  audio=await makeAudio(script,duration,narration);

@@ -2,7 +2,7 @@
 const SceneNarration=(()=>{
  const $=id=>document.getElementById(id),MAX=8*1024*1024;
  let signature="",rows=[],worker=null,busy=false,serial=0,rejectVoice=null,locked=false;
- const key=()=>JSON.stringify([$("prompt").value.trim(),Number($("duration").value),$("style").value,$("orientation").value]);
+ const key=()=>JSON.stringify([$("prompt").value.trim(),Number($("duration").value),"auto",$("orientation").value]);
  function fit(start,end,seconds){
   if(![start,end,seconds].every(Number.isFinite)||start<0||end<=start||seconds<=0)throw Error("Invalid narration timing.");
   if(seconds>end-start-.12+.001)throw Error("Narration exceeds the scene. Shorten the line or increase video duration.");
@@ -29,7 +29,7 @@ const SceneNarration=(()=>{
  function prepare(){
   invalidate();
   try{
-   const scenes=compileScenes($("prompt").value.trim(),Number($("duration").value),$("style").value,$("orientation").value);
+   const scenes=compileScenes($("prompt").value.trim(),Number($("duration").value),"auto",$("orientation").value);
    signature=key();
    rows=scenes.map((s,i)=>{
     const box=el("fieldset"),legend=el("legend","Scene "+(i+1)+" · "+s.start.toFixed(1)+"–"+s.end.toFixed(1)+" s");box.append(legend);
@@ -51,6 +51,6 @@ const SceneNarration=(()=>{
  }
  function collect(){if(busy)throw Error("Finish or cancel voice generation first.");if(rows.some(r=>r.input.value.trim()&&!r.clip))throw Error("Narration text has no audio. Generate its voice first or import audio.");if($("voice-required").checked&&(!rows.length||rows.some(r=>!r.clip)))throw Error("Narrated export requires audio for every scene. Prepare scenes and generate or import each voice.");if(!rows.some(r=>r.clip))return [];if(signature!==key())throw Error("Prepare narration again after changing scene layout.");if(rows.reduce((n,r)=>n+(r.clip?.size||0),0)>24*1024*1024)throw Error("24 MB total audio limit exceeded.");return rows.map((r,i)=>({index:i,blob:r.clip,start:r.start,end:r.end})).filter(r=>r.blob)}
  function lock(v){locked=v;sync()}
- function init(){$("voice-prepare").onclick=prepare;$("voice-cancel").onclick=stopWorker;for(const id of ["prompt","duration","style","orientation"])$(id).addEventListener("change",()=>{if(signature&&signature!==key())invalidate()});}
+ function init(){$("voice-prepare").onclick=prepare;$("voice-cancel").onclick=stopWorker;for(const id of ["prompt","duration","orientation"])$(id).addEventListener("change",()=>{if(signature&&signature!==key())invalidate()});}
  return {init,collect,lock,fit,wave};
 })();
