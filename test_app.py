@@ -186,5 +186,10 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'preset unarmed',self.route("/studio")[1])
         self.assertIn(b'function duelPose',self.route("/layered.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_duel_preview"])
+    def test_heritage_cast_variants(self):
+        self.assertIn(b'sages and messengers',self.route("/studio")[1])
+        self.assertIn(b'function castPlan',self.route("/layered.js")[1])
+        self.assertIn(b'function heldProp',self.route("/layered.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_cast_variants"])
 if __name__ == "__main__":
     unittest.main()

@@ -116,17 +116,17 @@ function frameDimensions(p,orientation,layered=false){
 function compileLayeredScenes(script,duration,orientation){
  const parts=script.split(/(?:^|\n)\s*scene\s+\d+\s*[:.-]\s*/i).map(x=>x.trim()).filter(Boolean);
  if(parts.length>8||parts.length>duration||parts.some(x=>x.length>1500))throw Error("Use up to 8 explicit scenes, at most 1500 characters each.");
- let previous=null;
+ let previous=null;const registry=new Map();
  return parts.map((line,j)=>{
   const start=j*duration/parts.length,end=(j+1)*duration/parts.length;
   if(/\b(fly(?:ing)?|jump(?:s|ing)?|run(?:s|ning)?|tigers?|horses?|dragons?|elephants?)\b/i.test(line))throw Error("Layered heritage supports royal characters, walking and gestures. Choose the older cinematic mode for other supported subjects.");
   const b=plan(line,Math.max(1,Math.round(end-start)),orientation);let p=puppetPlan(line,b);
-  if(!p&&previous&&!/\b(queen|king|warrior|princess|prince|person|soldier|woman|man|people|messenger|priest|dog|bird|robot|boat|ship|planet)\b/i.test(line)){
+  if(!p&&previous&&!/\b(queen|king|warrior|princess|prince|person|soldier|woman|man|people|messenger|priest|sage|hermit|dog|bird|robot|boat|ship|planet)\b/i.test(line)){
    p=puppetPlan(previous.roles.map(r=>r.label).join(" and ")+" "+line,b);
    if(p)p.blindfold=previous.blindfold;
   }
-  if(!LayeredHeritage.supported(p))throw Error("Layered heritage currently supports one to three queens, kings, princes, princesses or warriors in battlefield, palace, forest or field scenes.");
-  p.duel=LayeredHeritage.duelPlan(line,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(line,p);b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
+  if(!LayeredHeritage.supported(p))throw Error("Layered heritage currently supports one to three queens, kings, princes, princesses, warriors, messengers or sages in battlefield, palace, forest or field scenes.");
+  p.roles=LayeredHeritage.castPlan(line,p,registry);p.duel=LayeredHeritage.duelPlan(line,p);p.motion=p.duel?[]:LayeredHeritage.motionPlan(line,p);b.duration=end-start;b.seed=seedFor(p.setting);b.style="layered";b.puppet=p;previous=p;return {start,end,blueprint:b};
  });
 }
 function compileScenes(script,duration,style="cinematic",orientation="Portrait"){

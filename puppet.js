@@ -2,12 +2,12 @@
    No uploaded artwork is reproduced or used for rendering. */
 function puppetPlan(text,b){
  const s=text.toLowerCase(), roles=[], seen=new Set();
- const pattern=/\b(queens?|princess(?:es)?|kings?|princes?|warriors?|soldiers?|messengers?|women|woman|men|man|travell?ers?|people|person|priests?)\b/g;
+ const pattern=/\b(queens?|princess(?:es)?|kings?|princes?|warriors?|soldiers?|messengers?|women|woman|men|man|travell?ers?|people|person|priests?|sages?|hermits?)\b/g;
  for(const m of s.matchAll(pattern)){
    const role=/queen|princess|wom[ae]n/.test(m[0])?"woman":/king|prince/.test(m[0])?"royal":/warrior|soldier/.test(m[0])?"warrior":"person";
    const label=m[0].replace(/s$/,"");if(seen.has(label))continue;seen.add(label);
    const prefix=s.slice(Math.max(0,m.index-48),m.index);
-   const count=/\b(three|3)\s+(?:(?:royal|ancient|Indian|young|brave|crowned|armored)\s+)*$/i.test(prefix)?3:/\b(two|2)\s+(?:(?:royal|ancient|Indian|young|brave|crowned|armored)\s+)*$/i.test(prefix)||/^(men|women|people)$/.test(m[0])?2:1;
+   const count=/\b(three|3)\s+(?:(?:royal|ancient|Indian|young|brave|crowned|armored|wise)\s+)*$/i.test(prefix)?3:/\b(two|2)\s+(?:(?:royal|ancient|Indian|young|brave|crowned|armored|wise)\s+)*$/i.test(prefix)||/^(men|women|people)$/.test(m[0])?2:1;
    for(let i=0;i<count&&roles.length<3;i++)roles.push({role,label,royal:/queen|princess|king|prince/.test(m[0])});
  }
  const supported=roles.length>0&&!/\b(tigers?|dogs?|wolves?|wolf|birds?|eagles?|robots?|ships?|boats?|planets?|dragons?|horses?|elephants?)\b/.test(s)&&!["space","ocean","city"].includes(b.environment);

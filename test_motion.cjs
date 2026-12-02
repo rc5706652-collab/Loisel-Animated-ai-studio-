@@ -40,3 +40,15 @@ assert.throws(()=>compileScenes("Two warriors fight with swords.",8,"layered"),/
 assert.throws(()=>compileScenes("A queen and a warrior fight.",8,"layered"),/exactly two/);
 assert.throws(()=>compileScenes("A lone warrior fights.",8,"layered"),/exactly two/);
 console.log("Duel timeline tests passed.");
+
+const cast=compileScenes("Scene 1: A queen and a messenger stand in a palace. The queen wears blue. The messenger carries a scroll. The messenger bows.\nScene 2: A messenger and a queen stand in a forest. The queen raises her hand.",12,"layered","Landscape");
+const roles=cast[0].blueprint.puppet.roles,roles2=cast[1].blueprint.puppet.roles;
+assert.equal(roles[0].color,"blue");assert.equal(roles[1].kind,"messenger");assert.equal(roles[1].prop,"scroll");
+assert.equal(roles2[0].prop,"scroll");assert.equal(roles2[1].color,"blue");
+assert.equal(roles2[0].id,roles[1].id);
+const sage=compileScenes("A sage and a warrior stand in a forest. The sage holds a staff. The sage walks forward.",8,"layered")[0].blueprint.puppet;
+assert.equal(sage.roles[0].kind,"sage");assert.equal(sage.roles[0].prop,"staff");
+assert.equal(sage.motion[0].actors[0],0);
+assert.notEqual(duel.roles[0].color,duel.roles[1].color);
+assert.equal(L.recolor('<path fill="#c4a052" stroke="#49302a"/>',"blue"),'<path fill="#527c94" stroke="#49302a"/>');
+console.log("Cast and prop tests passed.");
