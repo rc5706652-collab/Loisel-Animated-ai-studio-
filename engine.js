@@ -143,15 +143,27 @@ function compileScenes(script,duration,style="cinematic",orientation="Portrait")
 }
 function sceneAt(scenes,t){return scenes.find(s=>t<s.end)||scenes[scenes.length-1]}
 function mimeFor(MediaRecorder){return ["video/mp4","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x))||null}
-async function makeAudio(script,duration){
+async function makeAudio(script,duration,narration=[]){
  const C=window.AudioContext||window.webkitAudioContext;if(!C)throw Error("Browser audio synthesis unsupported.");
  const ac=new C();let nodes=[];try{await ac.resume();const dest=ac.createMediaStreamDestination(),master=ac.createGain();master.gain.value=.32;master.connect(dest);
- const horror=/horror|fear|dark|suspense|ghost/i.test(script),notes=horror?[110,116.54,164.81]:[130.81,164.81,196],start=ac.currentTime+.05;
- for(let i=0;i<notes.length;i++){const osc=ac.createOscillator(),g=ac.createGain();osc.type=i===0?"sine":"triangle";osc.frequency.value=notes[i];g.gain.setValueAtTime(0,start);g.gain.linearRampToValueAtTime(.055/(i+1),start+.2);g.gain.setValueAtTime(.055/(i+1),start+Math.max(.25,duration-.2));g.gain.linearRampToValueAtTime(0,start+duration+.1);osc.connect(g).connect(master);osc.start(start);osc.stop(start+duration+.2);nodes.push(osc)}
- const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),samples=buffer.getChannelData(0);for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.15;const noise=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();noise.buffer=buffer;noise.loop=true;filter.type="lowpass";filter.frequency.value=horror?220:480;gain.gain.value=.018;noise.connect(filter).connect(gain).connect(master);noise.start(start);noise.stop(start+duration+.2);nodes.push(noise);return {ac,stream:dest.stream,close:async()=>{for(const node of nodes)try{node.stop()}catch{};dest.stream.getTracks().forEach(t=>t.stop());await ac.close()}};
+ const clips=[];
+ for(const item of narration){const buffer=await ac.decodeAudioData(await item.blob.arrayBuffer());const timing=SceneNarration.fit(item.start,item.end,buffer.duration);clips.push({buffer,timing});}
+ const horror=/horror|fear|dark|suspense|ghost/i.test(script),notes=horror?[110,116.54,164.81]:[130.81,164.81,196];
+ master.gain.value=clips.length?.10:.32;
+ const voiceBus=ac.createGain(),compressor=ac.createDynamicsCompressor();voiceBus.gain.value=.85;voiceBus.connect(compressor).connect(dest);
+ let started=false;
+ function start(){
+  if(started)throw Error("Audio already started.");started=true;
+  const at=ac.currentTime+.04;
+  for(let i=0;i<notes.length;i++){const osc=ac.createOscillator(),g=ac.createGain();osc.type=i===0?"sine":"triangle";osc.frequency.value=notes[i];g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(.055/(i+1),at+.15);g.gain.setValueAtTime(.055/(i+1),at+Math.max(.16,duration-.15));g.gain.linearRampToValueAtTime(0,at+duration);osc.connect(g).connect(master);osc.start(at);osc.stop(at+duration+.05);nodes.push(osc)}
+  const buffer=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),samples=buffer.getChannelData(0);for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.15;const noise=ac.createBufferSource(),filter=ac.createBiquadFilter(),gain=ac.createGain();noise.buffer=buffer;noise.loop=true;filter.type="lowpass";filter.frequency.value=horror?220:480;gain.gain.value=.018;noise.connect(filter).connect(gain).connect(master);noise.start(at);noise.stop(at+duration+.05);nodes.push(noise);
+  for(const clip of clips){const src=ac.createBufferSource();src.buffer=clip.buffer;src.connect(voiceBus);src.start(at+clip.timing.start);nodes.push(src)}
+  return at;
+ }
+ return {ac,stream:dest.stream,start,narrated:clips.length,close:async()=>{for(const node of nodes)try{node.stop()}catch{};dest.stream.getTracks().forEach(t=>t.stop());await ac.close()}};
  }catch(e){await ac.close();throw e}
 }
-async function recordLocal({script,duration,canvas,signal,onProgress,style="cinematic",orientation="Portrait"}){
+async function recordLocal({script,duration,canvas,signal,onProgress,style="cinematic",orientation="Portrait",narration=[]}){
  const scenes=compileScenes(script,duration,style,orientation);
  if(style==="layered")await LayeredHeritage.prepare();
  if(!window.MediaRecorder||!canvas.captureStream)throw Error("This browser does not support local video export.");
@@ -161,14 +173,15 @@ async function recordLocal({script,duration,canvas,signal,onProgress,style="cine
  try{
  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");const startBench=performance.now();const bench=frameDimensions({short:360},orientation);canvas.width=bench.width;canvas.height=bench.height;for(let i=0;i<5;i++)render(ctx,canvas.width,canvas.height,scenes[0].blueprint,i*.03);ctx.getImageData(0,0,1,1);const p=profile((performance.now()-startBench)/5,navigator.deviceMemory||0,navigator.hardwareConcurrency||0);const dims=frameDimensions(p,orientation,style==="layered");canvas.width=dims.width;canvas.height=dims.height;
  render(ctx,canvas.width,canvas.height,scenes[0].blueprint,0);
- audio=await makeAudio(script,duration);
+ for(const item of narration){const s=scenes[item.index];if(!s||Math.abs(s.start-item.start)>.001||Math.abs(s.end-item.end)>.001)throw Error("Narration scene timings have changed.");}
+ audio=await makeAudio(script,duration,narration);
  if(signal.aborted||document.hidden)throw Error("Generation cancelled.");
  stream=canvas.captureStream(p.fps);for(const track of audio.stream.getAudioTracks())stream.addTrack(track);
  rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(canvas.width,canvas.height)>=720?2200000:1200000,audioBitsPerSecond:64000});
  const finished=new Promise(resolve=>{rec.onstop=resolve;rec.onerror=()=>{err=Error("Recording failed.");resolve()}});
  rec.ondataavailable=e=>{if(e.data.size){bytes+=e.data.size;if(bytes>48*1024*1024){err=Error("Output exceeded memory limit.");return}chunks.push(e.data)}};
- rec.start(1000);
- await new Promise((resolve,reject)=>{abort=()=>reject(Error("Generation cancelled."));visibility=()=>{if(document.hidden)reject(Error("Tab hidden; recording cancelled."))};signal.addEventListener("abort",abort,{once:true});document.addEventListener("visibilitychange",visibility);timer=setTimeout(()=>reject(Error("Recording timeout.")),(duration+15)*1000);const start=performance.now();let last=-Infinity;function tick(now){try{if(err)throw err;if(signal.aborted)throw Error("Generation cancelled.");const elapsed=Math.min(duration,(now-start)/1000);if(now-last>=1000/p.fps-2||elapsed===duration){const scene=sceneAt(scenes,elapsed);render(ctx,canvas.width,canvas.height,scene.blueprint,elapsed-scene.start);last=now;onProgress(Math.floor(elapsed/duration*100),scenes.indexOf(scene)+1,scenes.length)}if(elapsed>=duration)resolve();else raf=requestAnimationFrame(tick)}catch(e){reject(e)}}raf=requestAnimationFrame(tick)});
- rec.stop();clearTimeout(timer);await Promise.race([finished,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Encoder did not finish.")),5000)})]);if(err)throw err;const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size)throw Error("Empty recording.");return {blob,count:scenes.length,width:canvas.width,height:canvas.height};
+ rec.start(1000);const audioStart=audio.start();
+ await new Promise((resolve,reject)=>{abort=()=>reject(Error("Generation cancelled."));visibility=()=>{if(document.hidden)reject(Error("Tab hidden; recording cancelled."))};signal.addEventListener("abort",abort,{once:true});document.addEventListener("visibilitychange",visibility);timer=setTimeout(()=>reject(Error("Recording timeout.")),(duration+15)*1000);let last=-Infinity;function tick(now){try{if(err)throw err;if(signal.aborted)throw Error("Generation cancelled.");const elapsed=Math.min(duration,Math.max(0,audio.ac.currentTime-audioStart));if(now-last>=1000/p.fps-2||elapsed===duration){const scene=sceneAt(scenes,elapsed);render(ctx,canvas.width,canvas.height,scene.blueprint,elapsed-scene.start);last=now;onProgress(Math.floor(elapsed/duration*100),scenes.indexOf(scene)+1,scenes.length)}if(elapsed>=duration)resolve();else raf=requestAnimationFrame(tick)}catch(e){reject(e)}}raf=requestAnimationFrame(tick)});
+ rec.stop();clearTimeout(timer);await Promise.race([finished,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Encoder did not finish.")),5000)})]);if(err)throw err;const blob=new Blob(chunks,{type:rec.mimeType||mime});if(!blob.size)throw Error("Empty recording.");return {blob,count:scenes.length,width:canvas.width,height:canvas.height,narrated:audio.narrated};
  }finally{clearTimeout(timer);cancelAnimationFrame(raf);if(abort)signal.removeEventListener("abort",abort);if(visibility)document.removeEventListener("visibilitychange",visibility);if(rec&&rec.state!=="inactive")try{rec.stop()}catch{};if(stream)stream.getTracks().forEach(t=>t.stop());if(audio)try{await audio.close()}catch{}}
 }

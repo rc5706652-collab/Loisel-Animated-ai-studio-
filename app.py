@@ -7,7 +7,7 @@ import auth
 import neural_jobs as nj
 
 ROOT = Path(__file__).resolve().parent
-ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/demo-studio.js": ("demo-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/puppet.js": ("puppet.js", "text/javascript; charset=utf-8"), "/heritage.js": ("heritage.js", "text/javascript; charset=utf-8"), "/layered.js": ("layered.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8")}
+ROUTES = {"/": ("index.html", "text/html; charset=utf-8"), "/style.css": ("style.css", "text/css; charset=utf-8"), "/account.css": ("account.css", "text/css; charset=utf-8"), "/mobile-studio.css": ("mobile-studio.css", "text/css; charset=utf-8"), "/mobile-studio.js": ("mobile-studio.js", "text/javascript; charset=utf-8"), "/demo-studio.js": ("demo-studio.js", "text/javascript; charset=utf-8"), "/studio.js": ("studio.js", "text/javascript; charset=utf-8"), "/engine.js": ("engine.js", "text/javascript; charset=utf-8"), "/puppet.js": ("puppet.js", "text/javascript; charset=utf-8"), "/heritage.js": ("heritage.js", "text/javascript; charset=utf-8"), "/layered.js": ("layered.js", "text/javascript; charset=utf-8"), "/director-core.js": ("director-core.js", "text/javascript; charset=utf-8"), "/director-ui.js": ("director-ui.js", "text/javascript; charset=utf-8"), "/director-worker.js": ("director-worker.js", "text/javascript; charset=utf-8"), "/narration.js": ("narration.js", "text/javascript; charset=utf-8"), "/narration-worker.js": ("narration-worker.js", "text/javascript; charset=utf-8")}
 class Handler(BaseHTTPRequestHandler):
     def respond(self, code, body, content_type, head=False, extra=()):
         self.send_response(code)
@@ -17,7 +17,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        if urlsplit(self.path).path == "/director-worker.js" and code == 200:
+        if urlsplit(self.path).path in ("/director-worker.js", "/narration-worker.js") and code == 200:
             self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src blob:; base-uri 'none'")
         else:
             self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; worker-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
@@ -76,7 +76,7 @@ class Handler(BaseHTTPRequestHandler):
             raw=zlib.decompress(base64.b64decode((ROOT/"artwork.pack").read_text(),validate=True))
             return self.respond(200,raw,"application/json",head)
         if path == "/api/health":
-            return self.respond(200, json.dumps({"status":"ok","version":"0.15.0","heritage_jump_motion":True,"heritage_fast_motion":True,"heritage_cast_variants":True,"heritage_duel_preview":True,"heritage_action_timeline":True,"layered_heritage":True,"aspect_ratios":["9:16","16:9"],"heritage_battlefield":True,"traditional_puppet_rig":True,"illustrated_demo_v2":True,"neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":False}).encode(), "application/json", head)
+            return self.respond(200, json.dumps({"status":"ok","version":"0.16.0","scene_narration_mixer":True,"local_english_tts_experimental":True,"tts_inference_verified":False,"heritage_jump_motion":True,"heritage_fast_motion":True,"heritage_cast_variants":True,"heritage_duel_preview":True,"heritage_action_timeline":True,"layered_heritage":True,"aspect_ratios":["9:16","16:9"],"heritage_battlefield":True,"traditional_puppet_rig":True,"illustrated_demo_v2":True,"neural_pilot_configured":False,"separate_signin_page":False,"google_auth_configured":False,"authentication_required":False,"public_demo":True,"credits_enforced":False,"director_experimental":True,"director_inference_verified":False,"mode":"local-procedural-draft","generation_enabled":True,"neural_generation_verified":False,"narration_enabled":True}).encode(), "application/json", head)
         if path not in ROUTES:
             return self.respond(404, b"Not found", "text/plain", head)
         name, kind = ROUTES[path]

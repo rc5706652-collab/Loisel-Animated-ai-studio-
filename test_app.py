@@ -199,5 +199,14 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'forward, upward and backward jumps',self.route("/studio")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["heritage_jump_motion"])
         self.assertIn(b'ballistic-shaped arc',self.route("/layered.js")[1])
+    def test_scene_narration(self):
+        page=self.route("/studio")[1]
+        self.assertIn(b'id="voice-prepare"',page)
+        self.assertIn(b'/narration.js',page)
+        self.assertIn(b'am_michael',self.route("/narration-worker.js")[1])
+        self.assertIn(b'SceneNarration.fit',self.route("/engine.js")[1])
+        health=json.loads(self.route("/api/health")[1])
+        self.assertTrue(health["scene_narration_mixer"])
+        self.assertFalse(health["tts_inference_verified"])
 if __name__ == "__main__":
     unittest.main()
