@@ -251,5 +251,10 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b'ActionCore.jump',self.route("/layered.js")[1])
         self.assertIn(b'ActionCore.jump',self.route("/comedy.js")[1])
         self.assertTrue(json.loads(self.route("/api/health")[1])["shared_action_engine"])
+    def test_basic_action_batch(self):
+        self.assertTrue(json.loads(self.route("/api/health")[1])["basic_action_batch"])
+        self.assertIn(b"function basicMatches",self.route("/action-core.js")[1])
+        self.assertIn(b"ActionCore.basic(",self.route("/layered.js")[1])
+        self.assertIn(b"ActionCore.basic(",self.route("/comedy.js")[1])
 if __name__ == "__main__":
     unittest.main()

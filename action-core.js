@@ -26,5 +26,17 @@ const ActionCore=(()=>{
   const k=clamp(((q-event.start)*duration-offset)/Math.max(.01,length)),prep=clamp(k/.20),flight=clamp((k-.20)/.56),recover=clamp((k-.76)/.24);
   return {lift:k>.20&&k<.76?4*flight*(1-flight):0,pre:k<.20?Math.sin(Math.PI*prep):0,land:k>=.76?Math.sin(Math.PI*recover):0,progress:ease(flight)};
  }
- return {clamp,ease,sequence,sample,current,burst,jump};
+ // Common basic-action vocabulary. Match explicit action verbs, not generic nouns.
+ function basicMatches(text){
+  const rules=[["stand_up",/\b(?:stand(?:s|ing)?|stood|ris(?:e|es|ing)|rose)\s+up\b/gi],["sit_down",/\b(?:sit(?:s|ting)?|sat)\s+down\b/gi],["crouch",/\b(?:crouch(?:es|ed|ing)?|squat(?:s|ted|ting)?|duck(?:s|ed|ing))\b/gi],["kneel",/\b(?:kneel(?:s|ing)?|knelt)\b/gi],["turn",/\b(?:turn(?:s|ed|ing)?\s+around|spin(?:s|ning)?\s+around)\b/gi],["wave",/\b(?:wav(?:e|es|ed|ing))(?:\s+(?:his|her|their|the)\s+hand)?\b/gi],["stretch",/\b(?:stretch(?:es|ed|ing)?)(?:\s+(?:his|her|their|the)\s+arms)?\b/gi]];
+  return rules.flatMap(([kind,re])=>[...text.matchAll(re)].map(m=>({kind,at:m.index,len:m[0].length,dir:1}))).sort((a,b)=>a.at-b.at||b.len-a.len);
+ }
+ function basic(kind,z){
+  z=clamp(z);const down=ease(z/.30),up=1-ease((z-.70)/.30),hold=down*up;
+  return {bend:kind==="crouch"?hold:kind==="kneel"?down:kind==="sit_down"?down:kind==="stand_up"?1-down:0,
+   yaw:kind==="turn"?Math.cos(Math.PI*ease(z)):1,
+   wave:kind==="wave"?hold*(.72+.28*Math.sin(z*8*Math.PI)):0,
+   stretch:kind==="stretch"?hold:0};
+ }
+ return {clamp,ease,sequence,sample,current,burst,jump,basicMatches,basic};
 })();
