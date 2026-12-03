@@ -26,6 +26,7 @@ function scenePose(b,j,w,h,t){
 function render(ctx,w,h,b,t){
  if(b.style==="layered")return LayeredHeritage.draw(ctx,w,h,b,t);
  if(b.style==="comedy")return Comedy2D.draw(ctx,w,h,b,t);
+ if(b.style==="anime")return Anime2D.draw(ctx,w,h,b,t);
  if(b.style==="puppet"&&b.puppet&&typeof renderPuppet==="function")return renderPuppet(ctx,w,h,b,t);
  const u=Math.min(w,h),seed=b.seed||1,progress=Math.min(1,t/b.duration),night=b.lighting==="night",dusk=b.lighting==="sunset",env=b.environment,ink="#271c23",gold="#edbd68";
  const R=n=>{let z=Math.imul((n+1)^seed,1597334677);z=Math.imul(z^(z>>>16),73244475);return ((z^(z>>>15))>>>0)/4294967296};
@@ -136,7 +137,8 @@ function compileLayeredScenes(script,duration,orientation){
 }
 function detectAnimationStyle(script){
  const s=script.toLowerCase();
- if(/\b(?:claymation|clay animation|stop[- ]motion|photorealistic|3d animation|3d cartoon|anime style|stickman|stick figure|watercolor animation)\b/.test(s))throw Error("That animation style is not supported in this procedural preview yet. Try illustrated 2D, comedy cartoon, traditional puppet or dark folklore.");
+ if(/\b(?:claymation|clay animation|stop[- ]motion|photorealistic|3d animation|3d cartoon|stickman|stick figure|watercolor animation)\b/.test(s))throw Error("That animation style is not supported in this procedural preview yet. Try illustrated 2D, comedy cartoon, traditional puppet or dark folklore.");
+ if(/\banime\b/.test(s))return "anime";
  if(/\b(?:comedy|comedic|funny|meme|memes|cartoon|squash and stretch)\b/.test(s))return "comedy";
  if(/\b(?:puppet|cutout|cut-out)\s*(?:2d|animation|style)?\b/.test(s))return "puppet";
  if(/\b(?:horror|dark folklore|supernatural|ghost)\b/.test(s))return "horror";
@@ -150,6 +152,7 @@ function compileScenes(script,duration,style="auto",orientation="Portrait"){
  if(style==="auto")style=detectAnimationStyle(script);
  if(style==="layered")return compileLayeredScenes(script,duration,orientation);
  if(style==="comedy")return Comedy2D.compile(script,duration);
+ if(style==="anime")return Anime2D.compile(script,duration);
  const limit=Math.min(8,Math.max(1,Math.floor(duration/4)));
  const clauses=script.split(/(?:\r?\n)+|(?<=[.!?।])\s+/u).map(x=>x.trim()).filter(Boolean);
  const visuals=clauses.filter(x=>!/\b(narrat(?:or|ion|e)|voice|background music|sound effects|art style|animation style|duration)\b/i.test(x)||/\b(walk|run|fly|forest|warrior|city|temple|mountain)\b/i.test(x));

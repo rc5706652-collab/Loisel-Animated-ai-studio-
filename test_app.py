@@ -260,5 +260,11 @@ class TestPreview(unittest.TestCase):
         self.assertTrue(json.loads(self.route("/api/health")[1])["grounded_comedy_rig"])
         self.assertIn(b"function groundedRig",self.route("/comedy.js")[1])
         self.assertIn(b"function legJoint",self.route("/action-core.js")[1])
+    def test_anime_rig_preview(self):
+        self.assertIn(b'/anime.js',self.route("/studio")[1])
+        self.assertNotIn(b'id="style"',self.route("/studio")[1])
+        self.assertIn(b'Anime2D',self.route("/anime.js")[1])
+        self.assertIn(b'Anime2D.compile',self.route("/engine.js")[1])
+        self.assertTrue(json.loads(self.route("/api/health")[1])["anime_rig_preview"])
 if __name__ == "__main__":
     unittest.main()
