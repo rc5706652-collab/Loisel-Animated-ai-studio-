@@ -256,5 +256,9 @@ class TestPreview(unittest.TestCase):
         self.assertIn(b"function basicMatches",self.route("/action-core.js")[1])
         self.assertIn(b"ActionCore.basic(",self.route("/layered.js")[1])
         self.assertIn(b"ActionCore.basic(",self.route("/comedy.js")[1])
+    def test_grounded_comedy_rig(self):
+        self.assertTrue(json.loads(self.route("/api/health")[1])["grounded_comedy_rig"])
+        self.assertIn(b"function groundedRig",self.route("/comedy.js")[1])
+        self.assertIn(b"function legJoint",self.route("/action-core.js")[1])
 if __name__ == "__main__":
     unittest.main()

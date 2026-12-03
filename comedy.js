@@ -11,7 +11,7 @@ const Comedy2D=(()=>{
   const parts=matches.length?matches.map((m,i)=>stripDirections(script.slice(m.index+m[0].length,matches[i+1]?.index??script.length))):[stripDirections(script)];
   if(parts.some(s=>!s))throw Error("A scene is empty. Describe what the character does inside each scene.");
   if(parts.length>8||parts.length>duration||parts.some(s=>s.length>1500))throw Error("Comedy 2D supports up to eight explicit scenes, maximum 1500 characters each.");
-  let holding=false,elapsedHours=0,posture=0,facing=1;let setting="room",props={book:false,laptop:false,phone:false,chair:false},color="blue";
+  let holding=false,elapsedHours=0,posture=0,facing=1;let setting="room",props={book:false,laptop:false,phone:false,chair:false,desk:false},color="blue";
   const sharedHue=preamble.match(/\b(?:wears?|wearing|shirt is)\s+(?:a\s+)?(blue|green|red|yellow)\b/i);if(sharedHue)color=sharedHue[1].toLowerCase();
   return parts.map((text,i)=>{
    const s=text.toLowerCase();
@@ -34,8 +34,11 @@ const Comedy2D=(()=>{
    if(/\b(?:two|three|four|2|3|4)\s+(?:students|characters|people|friends|workers)\b|\b(?:friend|teacher|boss|classmate|colleague)\b/.test(s))throw Error("Comedy preview currently supports one character per scene.");
    if(actions.includes("fall")||actions.includes("study")||actions.includes("sit_down"))props.chair=true;
    if(actions.includes("study"))props.book=true;
+   if(props.book||props.laptop||/\b(?:desk|table)\b/.test(s)||actions.includes("buzz")&&props.chair)props.desk=true;
    if(actions.some(x=>["buzz","pickup","scroll"].includes(x)))props.phone=true;
    const timeline=ActionCore.sequence(actions.map((kind,i)=>({kind,actors:[0],weight:({clock:1.15,shock:1.05,fall:1.2,buzz:.85,pickup:1.15}[kind]||1),dir:movement[i]?.dir??1})),{weighted:true});
+   if(actions.length===1&&actions[0]==="idle"&&/\b(?:sits?|sitting|seated)\b/.test(s))posture=1;
+   if(actions.length===1&&actions[0]==="idle"&&/\b(?:stands?|standing)\b/.test(s))posture=0;
    const startsHolding=holding,startsPosture=posture,startsFacing=facing;
    for(const k of actions){if(k==='sit_down'||k==='study')posture=1;else if(k==='kneel')posture=2;else if(['stand_up','advance','run','jump','fall'].includes(k))posture=0;if(k==='turn')facing*=-1;}if(actions.some(x=>["pickup","scroll"].includes(x)))holding=true;if(actions.includes("fall"))holding=false;
    const start=i*duration/parts.length,end=(i+1)*duration/parts.length;
@@ -52,14 +55,14 @@ const Comedy2D=(()=>{
   if(["sit_down","stand_up","crouch","kneel","turn","wave","stretch"].includes(kind)){
    const s=ActionCore.basic(kind,z);
    if(kind==="sit_down"){sitting=s.bend;kneel=0;}
-   if(kind==="stand_up"){sitting=posture===2?0:s.bend;kneel=posture===2?s.bend:0;}
+   if(kind==="stand_up"){sitting=posture===1?s.bend:0;kneel=posture===2?s.bend:0;}
    if(kind==="crouch")bend=s.bend;
    if(kind==="kneel"){kneel=s.bend;sitting=0;}
    if(kind==="turn")turnScale*=Math.sign(s.yaw||1)*Math.max(.16,Math.abs(s.yaw));
    if(kind==="wave")wave=s.wave;if(kind==="stretch")stretch=s.stretch;
   }
-  if(kind==="study"||kind==="buzz"||kind==="pickup"||kind==="scroll"||kind==="clock"||kind==="shock"||kind==="fall")sitting=b.comedy.props.chair?1:0;
-  if(kind==="idle"&&b.comedy.props.chair&&posture===0)sitting=1;
+  if(kind==="study")sitting=1;
+  if(kind==="fall")sitting=posture===1||b.comedy.props.chair?1:0;
   if(locomotion){sitting=0;kneel=0;}
   if(kind==="idle"){mouth="flat";blink=pulse((t*.8)%1,.84,.99);}
   if(kind==="study"){mouth="flat";read=1;turn=pulse((t*.72)%1,.28,.90);gazeX=5;gazeY=7;tilt=.10;grip=0;}
@@ -75,8 +78,30 @@ const Comedy2D=(()=>{
   if(kind==="confused"){eyes=.85;mouth="flat";tilt=.16*e;arm=.3*e;}
   return {kind,z,eyes,mouth,tilt,sx,sy,drop,arm,shake,zoom,phone,blink,grip,read,turn,swipe,clock,gazeX,gazeY,elapsedShown,travel,stride,lift,locomotion,bend,kneel,sitting,turnScale,wave,stretch};
  }
+ // Stage units, independent of canvas size. Shoe outline is part of contact.
+ const FLOOR_Y=146,SEAT_Y=100,SHOE_RY=9,SHOE_STROKE=3;
+ function groundedRig(p){
+  const sit=clamp(p.sitting),kneel=clamp(p.kneel),bend=clamp(p.bend),fall=p.kind==="fall";
+  const baseX=-27+p.travel,root={x:baseX-23*sit+(fall?-62*ease((p.z-.38)/.37):0),y:14+24*sit+30*bend+43*kneel+p.drop-p.lift};
+  const angle=p.tilt,sx=p.sx*p.turnScale,sy=p.sy,cs=Math.cos(angle),sn=Math.sin(angle);
+  const world=(x,y)=>({x:root.x+cs*x*sx-sn*y*sy,y:root.y+sn*x*sx+cs*y*sy});
+  const legs=[-1,1].map(side=>{
+   const hip=world(side===-1?-21:23,49);
+   const swing=p.locomotion?side*32*p.stride:0;
+   // For standing, squatting and sit/stand transitions the sole remains on the floor.
+   // While walking/running the forward swing foot can lift; the other is planted.
+   const raised=p.locomotion&&p.kind!=="jump"?Math.max(0,swing)*.45:0;
+   const airborne=p.kind==="jump"?p.lift:0;
+   const ankle=fall&&p.drop>1?world(side===-1?-7:55,110):{x:baseX+side*23+swing*p.turnScale,y:FLOOR_Y-SHOE_RY-SHOE_STROKE/2-raised-airborne};
+   // Kneel folds the rear shins under the body while keeping feet at floor height.
+   if(kneel>.01&&!fall)ankle.x-=kneel*(side===-1?25:12)*Math.sign(p.turnScale);
+   const knee=ActionCore.legJoint(hip,ankle,42,43,Math.sign(p.turnScale));
+   return {hip,knee,ankle,sole:ankle.y+SHOE_RY+SHOE_STROKE/2};
+  });
+  return {root,angle,sx,sy,legs,seat:SEAT_Y,floor:FLOOR_Y,hipContact:world(0,62)};
+ }
  function draw(ctx,w,h,b,t){
-  const p=pose(b,t),c=b.comedy,ink="#252538",paper="#fff8e9",skin="#ffc49a",shirt={blue:"#6b9ded",green:"#8cbd76",red:"#ea7775",yellow:"#f5ca55"}[c.color],u=Math.min(w/480,h/430);
+  const p=pose(b,t),rig=groundedRig(p),c=b.comedy,ink="#252538",paper="#fff8e9",skin="#ffc49a",shirt={blue:"#6b9ded",green:"#8cbd76",red:"#ea7775",yellow:"#f5ca55"}[c.color],u=Math.min(w/480,h/430);
   function line(x,y,X,Y,width=4,col=ink){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(X,Y);ctx.strokeStyle=col;ctx.lineWidth=width;ctx.lineCap="round";ctx.stroke()}
   function shape(points,fill,width=3){ctx.beginPath();ctx.moveTo(...points[0]);for(const a of points.slice(1))ctx.lineTo(...a);ctx.closePath();ctx.fillStyle=fill;ctx.fill();ctx.lineWidth=width;ctx.strokeStyle=ink;ctx.lineJoin="round";ctx.stroke()}
   function oval(x,y,rx,ry,color,edge=true,width=3){ctx.beginPath();ctx.ellipse(x,y,Math.max(.1,rx),Math.max(.1,ry),0,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();if(edge){ctx.strokeStyle=ink;ctx.lineWidth=width;ctx.stroke()}}
@@ -88,13 +113,11 @@ const Comedy2D=(()=>{
   if(c.setting==="classroom"){rect(-220,-192,125,82,5,"#71998b");line(-200,-166,-120,-166,3,paper);line(-200,-150,-147,-150,3,paper);}
   else{rect(-205,-182,110,100,6,"#fff7e5");rect(-195,-172,90,80,2,"#a9d3ef",false);line(-150,-172,-150,-92,3,"#fff7e5");line(-195,-132,-105,-132,3,"#fff7e5");}
   const hourAngle=Math.PI*.5+p.elapsedShown*Math.PI/6;oval(166,-154,31,31,paper);for(let j=0;j<12;j++){const a=j*Math.PI/6;line(166+24*Math.sin(a),-154-24*Math.cos(a),166+27*Math.sin(a),-154-27*Math.cos(a),1.5);}line(166,-154,166,-176,2.5);line(166,-154,166+15*Math.sin(hourAngle),-154-15*Math.cos(hourAngle),4);oval(166,-154,2,2,ink,false);
-  oval(0,145,110,12,"#b28d7755",false);
-  if(c.props.chair){ctx.save();ctx.translate(-33,60);ctx.rotate(p.kind==="fall"?p.tilt*.34:0);rect(-40,-70,65,98,12,"#e2a461");rect(-45,-2,90,18,5,"#b87d4e");line(-30,16,-41,86,6);line(30,16,40,86,6);ctx.restore()}
+  oval(rig.root.x,FLOOR_Y+1,Math.max(32,68-p.lift*.35),7,"#b28d7755",false);
+  if(c.props.chair){ctx.save();ctx.translate(-33,SEAT_Y);ctx.rotate(p.kind==="fall"?p.tilt*.34:0);rect(-40,-101,65,105,12,"#e2a461");line(-30,12,-41,FLOOR_Y-SEAT_Y-3,6);line(30,12,40,FLOOR_Y-SEAT_Y-3,6);rect(-45,0,90,12,5,"#b87d4e");ctx.restore()}
   // Cartoon character: continuous pose transforms, original drawn face and limbs.
-  ctx.save();ctx.translate(-27+p.travel+(p.kind==="fall"?-62*ease((p.z-.38)/.37):0),p.drop-p.lift+24*p.bend+39*p.kneel+14*p.sitting);ctx.rotate(p.tilt);ctx.scale(p.sx*p.turnScale,p.sy);
-  if(p.kneel>.01||p.bend>.01){
-   const k=p.kneel,b=p.bend;line(-21,49,4+19*k,70-8*b,15,ink);line(4+19*k,70-8*b,-25-14*k,99-36*k-24*b,15,ink);line(23,49,55,65,15,ink);line(55,65,48-8*k,99-36*k-24*b,15,ink);oval(-25-14*k,104-36*k-24*b,18,9,"#454659");oval(48-8*k,104-36*k-24*b,18,9,"#454659");
-  }else if(p.sitting>.01&&!p.locomotion){line(-21,49,-1,64,15,ink);line(-1,64,-7,110,15,ink);line(23,49,62,65,15,ink);line(62,65,55,110,15,ink);oval(0,115,20,9,"#454659");oval(62,115,20,9,"#454659");}else{const a=32*p.stride;line(-21,49,-35+a,98-Math.max(0,a)*.28,15,ink);line(23,49,48-a,95-Math.max(0,-a)*.28,15,ink);oval(-39+a,103-Math.max(0,a)*.28,20,9,"#454659");oval(54-a,102-Math.max(0,-a)*.28,20,9,"#454659");}
+  for(const leg of rig.legs){const {hip,knee,ankle}=leg;line(hip.x,hip.y,knee.x,knee.y,15,ink);line(knee.x,knee.y,ankle.x,ankle.y,15,ink);line(hip.x,hip.y,knee.x,knee.y,10,"#565970");line(knee.x,knee.y,ankle.x,ankle.y,10,"#565970");oval(ankle.x,ankle.y,19,SHOE_RY,"#454659");}
+  ctx.save();ctx.translate(rig.root.x,rig.root.y);ctx.rotate(rig.angle);ctx.scale(rig.sx,rig.sy);
   rect(-43,-39,86,101,26,shirt);
   // Book and phone positions are in the same local transform as the hands.
   function armTo(sx,sy,ex,ey,hx,hy){line(sx,sy,ex,ey,14,ink);line(ex,ey,hx,hy,14,ink);line(sx,sy,ex,ey,8,shirt);line(ex,ey,hx,hy,8,shirt);oval(hx,hy,8,9,skin);}
@@ -116,12 +139,12 @@ const Comedy2D=(()=>{
   const angry=p.kind==="angry";line(-42,-112,-10,angry?-103:-113,5);line(10,angry?-103:-113,42,-112,5);
   if(p.mouth==="o")oval(0,-55,11,15,"#7b3e42");else if(p.mouth==="laugh"||p.mouth==="grin"){oval(0,-57,23,13,"#74363c");rect(-15,-66,30,7,2,"#fff",false)}else if(p.mouth==="angry"||p.mouth==="flat")line(-15,-53,15,-53,4);else{ctx.beginPath();ctx.moveTo(-16,-60);ctx.quadraticCurveTo(0,-44,16,-60);ctx.lineWidth=4;ctx.strokeStyle=ink;ctx.stroke()}
   ctx.restore();
-  if(c.props.chair){rect(43,37,176,17,5,"#a87950");line(58,54,51,145,7);line(204,54,213,145,7)}
+  if(c.props.desk){rect(43,37,176,17,5,"#a87950");line(58,54,51,FLOOR_Y-3.5,7);line(204,54,213,FLOOR_Y-3.5,7)}
   if(c.props.laptop){shape([[108,35],[200,35],[194,-36],[115,-36]],"#68798d");oval(154,0,7,7,"#cbd5e1",false);rect(103,32,104,6,2,"#434b60")}
   if(c.props.book&&!p.read){shape([[46,25],[75,13],[101,25],[102,34],[75,29],[46,35]],"#fff9e7");line(75,13,75,29,2);line(53,25,67,21,2,"#ac8971");line(83,21,95,25,2,"#ac8971")}
   if(c.props.phone&&p.grip===0){ctx.save();ctx.translate(82+p.phone*7,15);ctx.rotate(p.phone*.13-.12);rect(-12,-22,24,44,5,"#36384c");rect(-8,-17,16,32,2,"#bfe8ee",false);for(let k=0;k<3;k++)rect(-6,-13+k*9,12,5,1,["#f1a6a5","#f5ca55","#8cbd76"][k],false);ctx.restore();if(p.kind==="buzz"){for(let k=0;k<2;k++){line(64-k*5,-5,58-k*5,3,2);line(100+k*5,-5,106+k*5,3,2)}}}
   if(p.kind==="shock"||p.kind==="fall"){const a=p.kind==="shock"?pulse(p.z,.15,.85):pulse(p.z,.68,1);if(a>.05){ctx.save();ctx.globalAlpha=a;for(let k=0;k<12;k++){const z=k*Math.PI/6;line(Math.cos(z)*155,Math.sin(z)*155-20,Math.cos(z)*188,Math.sin(z)*188-20,3,"#e79e57")}ctx.restore()}}
   ctx.restore();
  }
- return {compile,pose,draw};
+ return {compile,pose,draw,groundedRig};
 })();

@@ -38,5 +38,10 @@ const ActionCore=(()=>{
    wave:kind==="wave"?hold*(.72+.28*Math.sin(z*8*Math.PI)):0,
    stretch:kind==="stretch"?hold:0};
  }
- return {clamp,ease,sequence,sample,current,burst,jump,basicMatches,basic};
+ function legJoint(hip,ankle,upper=42,lower=43,bend=1){
+  const dx=ankle.x-hip.x,dy=ankle.y-hip.y,d=Math.max(.001,Math.hypot(dx,dy)),reach=Math.min(d,upper+lower-.001);
+  const along=(upper*upper-lower*lower+reach*reach)/(2*reach),height=Math.sqrt(Math.max(0,upper*upper-along*along));
+  return {x:hip.x+dx/d*along+bend*dy/d*height,y:hip.y+dy/d*along-bend*dx/d*height};
+ }
+ return {clamp,ease,sequence,sample,current,burst,jump,basicMatches,basic,legJoint};
 })();
